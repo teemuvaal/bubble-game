@@ -1,0 +1,21 @@
+FROM python:3.13-slim
+
+WORKDIR /app
+
+ENV HOST=0.0.0.0
+ENV PORT=8000
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+COPY index.html styles.css game.js server.py README.md ./
+
+RUN mkdir -p /app/data \
+  && useradd --system --uid 10001 --gid users buggle \
+  && chown -R buggle:users /app
+
+USER buggle
+
+EXPOSE 8000
+VOLUME ["/app/data"]
+
+CMD ["python", "server.py"]

@@ -1,0 +1,473 @@
+:root {
+  color-scheme: light;
+  --ink: #263042;
+  --muted: #6d7482;
+  --panel: rgba(255, 255, 255, 0.74);
+  --panel-strong: rgba(255, 255, 255, 0.9);
+  --line: rgba(61, 80, 118, 0.14);
+  --shadow: 0 24px 70px rgba(37, 51, 82, 0.18);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  background:
+    radial-gradient(circle at 20% 15%, rgba(255, 245, 177, 0.78), transparent 28rem),
+    radial-gradient(circle at 86% 20%, rgba(141, 221, 217, 0.62), transparent 30rem),
+    linear-gradient(135deg, #f7f3e7 0%, #dceef4 42%, #f4e2ee 100%);
+}
+
+button {
+  appearance: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.64rem 0.9rem;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 760;
+  letter-spacing: 0;
+  background: rgba(255, 255, 255, 0.68);
+  box-shadow: 0 10px 24px rgba(40, 58, 92, 0.08);
+  cursor: pointer;
+}
+
+input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.58rem 0.72rem;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 740;
+  letter-spacing: 0;
+  background: rgba(255, 255, 255, 0.62);
+}
+
+input:focus-visible {
+  outline: 3px solid rgba(68, 169, 225, 0.38);
+  outline-offset: 2px;
+}
+
+button:hover {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+
+button:focus-visible {
+  outline: 3px solid rgba(68, 169, 225, 0.42);
+  outline-offset: 2px;
+}
+
+.game-shell {
+  position: relative;
+  width: min(100vw, 1180px);
+  height: min(100vh, 820px);
+  min-height: 560px;
+  margin: 0 auto;
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.16)),
+    rgba(212, 225, 248, 0.42);
+  box-shadow: var(--shadow);
+}
+
+#game {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.hud,
+.queue,
+.message,
+.leaderboard {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.hud {
+  top: clamp(0.75rem, 2vw, 1.25rem);
+  left: clamp(0.75rem, 2vw, 1.25rem);
+  right: clamp(0.75rem, 2vw, 1.25rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.brand,
+.stats,
+.queue,
+.message,
+.leaderboard {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 18px 48px rgba(42, 61, 96, 0.12);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  min-width: 12rem;
+  gap: 0.74rem;
+  padding: 0.76rem 0.92rem;
+  border-radius: 1.1rem;
+}
+
+.brand-mark {
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.96) 0 18%, transparent 19%),
+    radial-gradient(circle at 72% 74%, rgba(0, 0, 0, 0.18) 0 20%, transparent 21%),
+    linear-gradient(135deg, #2bd7ca, #39d153 48%, #ffe45d);
+}
+
+h1,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: clamp(1rem, 2vw, 1.28rem);
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.brand p,
+.queue span,
+.stat span,
+.message span,
+.leaderboard span,
+.leaderboard p {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 780;
+  letter-spacing: 0;
+  text-transform: lowercase;
+}
+
+.stats {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  border-radius: 1.1rem;
+  overflow: hidden;
+}
+
+.stat {
+  min-width: 5.3rem;
+  padding: 0.68rem 0.8rem;
+  text-align: center;
+}
+
+.stat + .stat {
+  border-left: 1px solid var(--line);
+}
+
+.stat strong,
+.queue strong,
+.message strong {
+  display: block;
+  font-size: 1rem;
+  line-height: 1.12;
+  letter-spacing: 0;
+}
+
+.actions {
+  display: flex;
+  gap: 0.55rem;
+  pointer-events: auto;
+}
+
+.queue {
+  right: clamp(0.85rem, 2vw, 1.5rem);
+  bottom: clamp(1rem, 2.4vw, 1.6rem);
+  display: flex;
+  align-items: center;
+  min-width: 9.3rem;
+  gap: 0.7rem;
+  padding: 0.74rem 0.9rem;
+  border-radius: 1rem;
+}
+
+.queue-bubble {
+  width: 2.15rem;
+  height: 2.15rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #2bd7ca;
+  box-shadow:
+    inset -0.34rem -0.42rem 0 rgba(0, 0, 0, 0.18),
+    inset 0.22rem 0.22rem 0 rgba(255, 255, 255, 0.72),
+    0 0.5rem 1rem rgba(42, 61, 96, 0.18);
+}
+
+.queue-copy {
+  min-width: 0;
+}
+
+.message {
+  left: 50%;
+  bottom: clamp(1rem, 2.4vw, 1.6rem);
+  transform: translateX(-50%);
+  min-width: min(18rem, calc(100vw - 2rem));
+  padding: 0.74rem 1rem;
+  border-radius: 1rem;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.message.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(-0.22rem);
+}
+
+.leaderboard {
+  left: clamp(0.85rem, 2vw, 1.5rem);
+  bottom: clamp(1rem, 2.4vw, 1.6rem);
+  width: min(17rem, calc(100vw - 2rem));
+  padding: 0.82rem;
+  border-radius: 1rem;
+  pointer-events: auto;
+}
+
+.leaderboard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+}
+
+.leaderboard-actions {
+  display: flex;
+  gap: 0.38rem;
+}
+
+.leaderboard-head button {
+  padding: 0.42rem 0.66rem;
+  font-size: 0.72rem;
+}
+
+#toggleScores {
+  display: none;
+}
+
+#highscores {
+  display: grid;
+  gap: 0.34rem;
+  min-height: 4.8rem;
+  margin: 0.55rem 0 0.64rem;
+  padding: 0;
+  list-style: none;
+}
+
+#highscores li {
+  display: grid;
+  grid-template-columns: 1.4rem 1fr auto;
+  align-items: baseline;
+  gap: 0.48rem;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+#highscores em,
+#highscores small {
+  color: var(--muted);
+  font-style: normal;
+  font-weight: 760;
+}
+
+#highscores .empty-score {
+  grid-template-columns: 1fr;
+}
+
+#highscores strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#scoreForm {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.45rem;
+}
+
+#saveScore {
+  padding-inline: 0.78rem;
+}
+
+.leaderboard p {
+  min-height: 0.8rem;
+  margin: 0.48rem 0 0;
+}
+
+@media (max-width: 760px) {
+  .game-shell {
+    width: 100vw;
+    height: 100vh;
+    min-height: 100vh;
+  }
+
+  .hud {
+    align-items: flex-start;
+    gap: 0.55rem;
+  }
+
+  .brand {
+    min-width: 0;
+    max-width: 12rem;
+    padding: 0.66rem 0.72rem;
+  }
+
+  .brand-mark {
+    width: 1.72rem;
+    height: 1.72rem;
+  }
+
+  .stats {
+    order: 3;
+    position: absolute;
+    top: 4.3rem;
+    left: 0;
+  }
+
+  .stat {
+    min-width: 4.15rem;
+    padding: 0.58rem 0.6rem;
+  }
+
+  .actions {
+    flex-direction: column;
+    gap: 0.42rem;
+  }
+
+  button {
+    min-width: 4.9rem;
+    padding: 0.58rem 0.7rem;
+  }
+
+  .queue {
+    right: auto;
+    left: clamp(0.85rem, 3vw, 1.1rem);
+    bottom: clamp(0.85rem, 3vw, 1.1rem);
+    min-width: 8.2rem;
+  }
+
+  .leaderboard {
+    right: clamp(0.85rem, 3vw, 1.1rem);
+    left: auto;
+    bottom: clamp(0.85rem, 3vw, 1.1rem);
+    width: min(10.6rem, 43vw);
+    padding: 0.7rem;
+  }
+
+  #toggleScores {
+    display: inline-flex;
+  }
+
+  #refreshScores {
+    display: none;
+  }
+
+  .leaderboard:not(.is-open) {
+    width: auto;
+  }
+
+  .leaderboard:not(.is-open) .leaderboard-head > span {
+    display: none;
+  }
+
+  .leaderboard:not(.is-open) #highscores,
+  .leaderboard:not(.is-open) #scoreForm,
+  .leaderboard:not(.is-open) p {
+    display: none;
+  }
+
+  #highscores {
+    min-height: 0;
+    margin: 0.45rem 0 0.5rem;
+  }
+
+  #highscores li:nth-child(n + 3) {
+    display: none;
+  }
+
+  #highscores li {
+    grid-template-columns: 1rem minmax(0, 1fr) auto;
+    gap: 0.34rem;
+    font-size: 0.76rem;
+  }
+
+  #highscores small {
+    font-size: 0.7rem;
+  }
+
+  #scoreForm {
+    grid-template-columns: 1fr;
+    gap: 0.38rem;
+  }
+
+  #saveScore {
+    width: 100%;
+  }
+
+  .message {
+    bottom: 8.75rem;
+  }
+}
+
+@media (max-width: 430px) {
+  .brand p {
+    display: none;
+  }
+
+  h1 {
+    max-width: 7.4rem;
+    line-height: 1.06;
+  }
+
+  .stats {
+    top: 3.85rem;
+  }
+
+  .stat {
+    min-width: 3.72rem;
+  }
+
+  .stat strong {
+    font-size: 0.9rem;
+  }
+}

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Buggle Shooter</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="game-shell" aria-label="Buggle Shooter">
+      <canvas id="game" aria-label="Buggle Shooter game board"></canvas>
+
+      <section class="hud" aria-label="Game status">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <div>
+            <h1>Buggle Shooter</h1>
+            <p id="mood">drift easy</p>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div class="stat">
+            <span>score</span>
+            <strong id="score">0</strong>
+          </div>
+          <div class="stat">
+            <span>streak</span>
+            <strong id="streak">0</strong>
+          </div>
+          <div class="stat">
+            <span>level</span>
+            <strong id="level">1</strong>
+          </div>
+          <div class="stat">
+            <span>tide</span>
+            <strong id="tide">0/7</strong>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="pause" type="button">Pause</button>
+          <button id="restart" type="button">Restart</button>
+        </div>
+      </section>
+
+      <section class="queue" aria-label="Bubble queue">
+        <div class="queue-bubble" id="nextBubble" aria-hidden="true"></div>
+        <div class="queue-copy">
+          <span>next</span>
+          <strong id="nextLabel">bubble</strong>
+        </div>
+      </section>
+
+      <section class="message" id="message" aria-live="polite">
+        <strong id="messageTitle">Ready</strong>
+        <span id="messageText">quiet round</span>
+      </section>
+
+      <section class="leaderboard" aria-label="Shared highscores">
+        <div class="leaderboard-head">
+          <span>shared scores</span>
+          <div class="leaderboard-actions">
+            <button id="toggleScores" type="button">Scores</button>
+            <button id="refreshScores" type="button">Refresh</button>
+          </div>
+        </div>
+        <ol id="highscores"></ol>
+        <form id="scoreForm">
+          <input id="playerName" name="playerName" type="text" maxlength="16" autocomplete="nickname" placeholder="name">
+          <button id="saveScore" type="submit">Save</button>
+        </form>
+        <p id="scoreStatus">local run</p>
+      </section>
+    </main>
+
+    <script src="game.js"></script>
+  </body>
+</html>
