@@ -257,7 +257,18 @@ h1 {
   width: min(17rem, calc(100vw - 2rem));
   padding: 0.82rem;
   border-radius: 1rem;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(0.45rem);
+  transition: opacity 180ms ease, transform 180ms ease, visibility 180ms ease;
+  visibility: hidden;
+}
+
+.leaderboard.is-visible {
+  opacity: 1;
   pointer-events: auto;
+  transform: translateY(0);
+  visibility: visible;
 }
 
 .leaderboard-head {

@@ -144,6 +144,8 @@
     state.paused = false;
     state.ended = false;
     state.transitioning = false;
+    delete leaderboardEl.dataset.touched;
+    syncScoresPanel();
     pauseButton.textContent = "Pause";
     setupBoard();
     state.current = randomShot();
@@ -502,7 +504,10 @@
     state.ended = true;
     state.transitioning = false;
     state.projectile = null;
+    delete leaderboardEl.dataset.touched;
     showMessage("Stillness reached", "save when ready", 999999);
+    syncScoresPanel();
+    loadHighscores();
     updateHud();
   }
 
@@ -527,7 +532,7 @@
     const color = colorById(state.next?.color || "lagoon");
     nextBubbleEl.style.background = bubbleCss(color);
     nextLabelEl.textContent = state.next?.pearl ? "pearl" : color.name;
-    saveScoreEl.disabled = state.score <= 0 || state.score <= state.bestSubmitted;
+    saveScoreEl.disabled = !state.ended || state.score <= 0 || state.score <= state.bestSubmitted;
   }
 
   function bubbleCss(color) {
@@ -618,6 +623,10 @@
 
   async function submitScore(event) {
     event.preventDefault();
+    if (!state.ended) {
+      setScoreStatus("game over first");
+      return;
+    }
     if (state.score <= 0) {
       setScoreStatus("score first");
       return;
@@ -656,11 +665,16 @@
   }
 
   function syncScoresPanel() {
-    const isMobile = window.matchMedia("(max-width: 760px)").matches;
-    if (!isMobile) {
-      leaderboardEl.classList.add("is-open");
-    } else if (!leaderboardEl.dataset.touched) {
+    leaderboardEl.classList.toggle("is-visible", state.ended);
+    if (!state.ended) {
       leaderboardEl.classList.remove("is-open");
+      toggleScoresEl.textContent = "Scores";
+      return;
+    }
+
+    const isMobile = window.matchMedia("(max-width: 760px)").matches;
+    if (!isMobile || !leaderboardEl.dataset.touched) {
+      leaderboardEl.classList.add("is-open");
     }
     toggleScoresEl.textContent = leaderboardEl.classList.contains("is-open") ? "Close" : "Scores";
   }
@@ -1092,6 +1106,7 @@
 
   restartButton.addEventListener("click", resetGame);
   toggleScoresEl.addEventListener("click", () => {
+    if (!state.ended) return;
     leaderboardEl.dataset.touched = "true";
     leaderboardEl.classList.toggle("is-open");
     syncScoresPanel();

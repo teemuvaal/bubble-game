@@ -3,3 +3,11 @@ data/*.sqlite3-*
 __pycache__/
 *.py[cod]
 .DS_Store
+
+# Local deployment config
+deploy/*.conf
+deploy/*.conf.*
+nginx/*.conf
+.env
+.env.local
+.env.*.local

@@ -30,12 +30,11 @@ The app listens on `127.0.0.1:8000` on the host. Highscores live in the `buggle-
 
 The simplest setup is:
 
-1. Point a subdomain, for example `buggle.example.com`, at the VPS.
+1. Point `bubble.teemu.work` at the VPS.
 2. Copy this project to the server.
 3. Run `docker compose up -d --build`.
-4. Add an nginx site based on `deploy/nginx-buggle-shooter.conf`.
-5. Replace `buggle.example.com` with your real domain.
-6. Reload nginx.
+4. Add an nginx site that proxies your domain to the app's local port.
+5. Reload nginx.
 
 Example nginx reload:
 
