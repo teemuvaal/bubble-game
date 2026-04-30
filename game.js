@@ -86,6 +86,27 @@
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const hasScoreServer = () => window.location.protocol !== "file:";
   const AIM_MARGIN = 0.12;
+  const oddityRepeats = (level, firstLevel) => level >= firstLevel && (level - firstLevel) % 13 === 0;
+
+  function levelOddity(level = state.level) {
+    if (oddityRepeats(level, 10)) {
+      return {
+        mood: "upside down",
+        title: "Topsy-turvy",
+        text: `level ${level}`,
+        upsideDown: true
+      };
+    }
+    if (oddityRepeats(level, 14)) {
+      return {
+        mood: "mirror lake",
+        title: "Mirror lake",
+        text: "left feels right",
+        mirrorAim: true
+      };
+    }
+    return {};
+  }
 
   function levelConfig(level) {
     const pressure = Math.max(0, level - 1);
@@ -171,12 +192,14 @@
 
     const isMobile = state.width < 760;
     const isShortMobile = isMobile && state.height < 560;
+    const oddity = levelOddity();
     state.cols = state.width < 430 ? 8 : state.width < 620 ? 9 : state.width < 760 ? 11 : 14;
     state.maxRows = state.height < 480 ? 10 : state.height < 650 ? 12 : 13;
     const horizontalPadding = clamp(state.width * 0.045, 18, 46);
     const widthRadius = (state.width - horizontalPadding * 2) / (state.cols * 2 + 1);
     const topReserve = isMobile ? (isShortMobile ? 130 : 138) : 94;
-    const shooterReserve = isMobile ? (isShortMobile ? 62 : 74) : clamp(state.height * 0.085, 54, 78);
+    const baseShooterReserve = isMobile ? (isShortMobile ? 62 : 74) : clamp(state.height * 0.085, 54, 78);
+    const shooterReserve = oddity.upsideDown ? Math.max(baseShooterReserve, isMobile ? (isShortMobile ? 122 : 154) : 122) : baseShooterReserve;
     const bottom = state.height - shooterReserve;
     const levelRows = levelConfig(state.level).startingRows;
     const visibleRows = Math.max(levelRows, isShortMobile ? 5 : 7);
@@ -471,11 +494,13 @@
 
     setTimeout(() => {
       if (state.ended) return;
+      resize();
       setupBoard();
       state.current = randomShot();
       state.next = randomShot();
       state.transitioning = false;
-      showMessage(`Level ${state.level}`, "fresh drift", 1200);
+      const oddity = levelOddity();
+      showMessage(oddity.title || `Level ${state.level}`, oddity.text || "fresh drift", oddity.title ? 1700 : 1200);
       updateHud();
     }, 700);
   }
@@ -545,6 +570,7 @@
     levelEl.textContent = String(state.level);
     const swellMark = nextTideRows() > 1 ? "+" : "";
     const config = levelConfig(state.level);
+    const oddity = levelOddity();
     const deepTideIn = config.undertowEvery ? config.undertowEvery - (state.shotsThisLevel % config.undertowEvery) : Infinity;
     tideEl.textContent = `${state.misses}/${state.tideLimit}${swellMark}`;
     moodEl.textContent = state.paused
@@ -557,9 +583,7 @@
             ? "tide near"
             : deepTideIn <= 2
               ? "deep tide"
-              : state.streak > 1
-                ? "flowing"
-                : "drift easy";
+              : oddity.mood || (state.streak > 1 ? "flowing" : "drift easy");
 
     const color = colorById(state.next?.color || "lagoon");
     nextBubbleEl.style.background = bubbleCss(color);
@@ -728,8 +752,28 @@
   function updateAim(x, y) {
     state.pointer.x = x;
     state.pointer.y = y;
-    const angle = Math.atan2(y - state.shooter.y, x - state.shooter.x);
+    const target = aimTargetForPoint(x, y);
+    const angle = Math.atan2(target.y - state.shooter.y, target.x - state.shooter.x);
     state.aim = clamp(angle, -Math.PI + AIM_MARGIN, -AIM_MARGIN);
+  }
+
+  function inputPointToWorld(point) {
+    const oddity = levelOddity();
+    let x = point.x;
+    let y = point.y;
+    if (oddity.upsideDown) {
+      x = state.width - x;
+      y = state.height - y;
+    }
+    return { x, y };
+  }
+
+  function aimTargetForPoint(x, y) {
+    const oddity = levelOddity();
+    return {
+      x: oddity.mirrorAim ? state.width - x : x,
+      y
+    };
   }
 
   function pointerPosition(event) {
@@ -741,12 +785,12 @@
   }
 
   function handlePointerMove(event) {
-    const point = pointerPosition(event);
+    const point = inputPointToWorld(pointerPosition(event));
     updateAim(point.x, point.y);
   }
 
   function handlePointerDown(event) {
-    const point = pointerPosition(event);
+    const point = inputPointToWorld(pointerPosition(event));
     updateAim(point.x, point.y);
     shoot();
   }
@@ -855,15 +899,28 @@
   function render() {
     ctx.clearRect(0, 0, state.width, state.height);
     drawBackground();
-    drawPlayBounds();
-    drawAimPath();
-    drawGrid();
-    drawFloaters();
-    drawProjectile();
-    drawShooter();
-    drawParticles();
+    withWorldRender(() => {
+      drawPlayBounds();
+      drawAimPath();
+      drawGrid();
+      drawFloaters();
+      drawProjectile();
+      drawShooter();
+      drawParticles();
+    });
     if (state.paused) drawVeil("Paused");
     if (state.ended) drawVeil("");
+  }
+
+  function withWorldRender(draw) {
+    const oddity = levelOddity();
+    ctx.save();
+    if (oddity.upsideDown) {
+      ctx.translate(state.width, state.height);
+      ctx.rotate(Math.PI);
+    }
+    draw();
+    ctx.restore();
   }
 
   function drawBackground() {
