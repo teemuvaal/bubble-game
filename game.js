@@ -85,17 +85,20 @@
   const choice = (items) => items[Math.floor(Math.random() * items.length)];
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const hasScoreServer = () => window.location.protocol !== "file:";
+  const AIM_MARGIN = 0.12;
 
   function levelConfig(level) {
     const pressure = Math.max(0, level - 1);
     const baseRows = state.width < 620 ? 5 : 6;
     const rowBonus = Math.min(2, Math.floor(pressure / 3));
+    const tideFloor = level >= 20 ? 3 : 4;
     return {
       startingRows: Math.min(baseRows + rowBonus, state.width < 620 ? 7 : 8),
       paletteSize: Math.round(clamp(4 + Math.floor(pressure / 2), 4, COLORS.length)),
-      tideLimit: Math.round(clamp(8 - Math.floor(pressure / 3), 4, 8)),
+      tideLimit: Math.round(clamp(8 - Math.floor(pressure / 3), tideFloor, 8)),
       tideCarry: Math.round(clamp(Math.floor((pressure - 3) / 5), 0, 2)),
       swellEvery: pressure < 5 ? 0 : Math.round(clamp(7 - Math.floor(pressure / 4), 3, 7)),
+      undertowEvery: pressure < 19 ? 0 : Math.round(clamp(10 - Math.floor((pressure - 19) / 3), 5, 10)),
       pearlEvery: Math.round(clamp(8 - Math.floor(pressure / 5), 6, 8))
     };
   }
@@ -378,6 +381,7 @@
     const cluster = clusterFrom(row, col, bubble.color);
     let popped = 0;
     let dropped = 0;
+    let tideRose = false;
     const levelMultiplier = 1 + Math.min(0.75, (state.level - 1) * 0.055);
 
     if (cluster.length >= 3) {
@@ -385,7 +389,6 @@
       popped = cluster.length;
       dropped = dropLooseBubbles();
       state.streak += 1;
-      state.misses = 0;
       state.score += Math.round((popped * 30 + dropped * 45 + Math.max(0, state.streak - 1) * 25) * levelMultiplier);
 
       if (popped >= 5 || dropped >= 3) {
@@ -399,6 +402,7 @@
         addTideRows(rows);
         state.tidesThisLevel += 1;
         state.totalTides += 1;
+        tideRose = true;
         state.misses = Math.min(state.tideCarry, state.tideLimit - 1);
         showMessage(rows > 1 ? "Tide swell" : "Soft tide", rows > 1 ? `${rows} rows rising` : "new row", 1150);
       }
@@ -415,8 +419,21 @@
       return;
     }
 
+    maybeAddDeepTide(tideRose);
     if (isDangerReached()) endGame();
     updateHud();
+  }
+
+  function maybeAddDeepTide(tideRose) {
+    const config = levelConfig(state.level);
+    if (!config.undertowEvery || tideRose || state.shotsThisLevel === 0) return false;
+    if (state.shotsThisLevel % config.undertowEvery !== 0) return false;
+
+    addTideRows(1);
+    state.tidesThisLevel += 1;
+    state.totalTides += 1;
+    showMessage("Deep tide", "row rising", 1150);
+    return true;
   }
 
   function levelClearBonus() {
@@ -516,6 +533,8 @@
     streakEl.textContent = String(state.streak);
     levelEl.textContent = String(state.level);
     const swellMark = nextTideRows() > 1 ? "+" : "";
+    const config = levelConfig(state.level);
+    const deepTideIn = config.undertowEvery ? config.undertowEvery - (state.shotsThisLevel % config.undertowEvery) : Infinity;
     tideEl.textContent = `${state.misses}/${state.tideLimit}${swellMark}`;
     moodEl.textContent = state.paused
       ? "resting"
@@ -525,9 +544,11 @@
           ? "rising"
           : state.misses >= state.tideLimit - 1
             ? "tide near"
-            : state.streak > 1
-              ? "flowing"
-              : "drift easy";
+            : deepTideIn <= 2
+              ? "deep tide"
+              : state.streak > 1
+                ? "flowing"
+                : "drift easy";
 
     const color = colorById(state.next?.color || "lagoon");
     nextBubbleEl.style.background = bubbleCss(color);
@@ -697,7 +718,7 @@
     state.pointer.x = x;
     state.pointer.y = y;
     const angle = Math.atan2(y - state.shooter.y, x - state.shooter.x);
-    state.aim = clamp(angle, -Math.PI + 0.28, -0.28);
+    state.aim = clamp(angle, -Math.PI + AIM_MARGIN, -AIM_MARGIN);
   }
 
   function pointerPosition(event) {
@@ -934,7 +955,7 @@
       }
 
       if (pos.y <= state.top + state.radius * 0.5 || aimHitsBubble(pos.x, pos.y)) break;
-      if (dots.length >= 18) break;
+      if (dots.length >= 24) break;
     }
 
     return dots;
