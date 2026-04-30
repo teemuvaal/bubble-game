@@ -161,7 +161,7 @@
     const rect = canvas.parentElement.getBoundingClientRect();
     state.dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
     state.width = Math.max(320, rect.width);
-    state.height = Math.max(520, rect.height);
+    state.height = Math.max(320, rect.height);
 
     canvas.width = Math.floor(state.width * state.dpr);
     canvas.height = Math.floor(state.height * state.dpr);
@@ -169,16 +169,27 @@
     canvas.style.height = `${state.height}px`;
     ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
 
-    state.cols = state.width < 520 ? 9 : state.width < 760 ? 11 : 14;
-    state.maxRows = state.height < 650 ? 12 : 13;
+    const isMobile = state.width < 760;
+    const isShortMobile = isMobile && state.height < 560;
+    state.cols = state.width < 430 ? 8 : state.width < 620 ? 9 : state.width < 760 ? 11 : 14;
+    state.maxRows = state.height < 480 ? 10 : state.height < 650 ? 12 : 13;
     const horizontalPadding = clamp(state.width * 0.045, 18, 46);
-    state.radius = clamp((state.width - horizontalPadding * 2) / (state.cols * 2 + 1), 16, 30);
+    const widthRadius = (state.width - horizontalPadding * 2) / (state.cols * 2 + 1);
+    const topReserve = isMobile ? (isShortMobile ? 130 : 138) : 94;
+    const shooterReserve = isMobile ? (isShortMobile ? 62 : 74) : clamp(state.height * 0.085, 54, 78);
+    const bottom = state.height - shooterReserve;
+    const levelRows = levelConfig(state.level).startingRows;
+    const visibleRows = Math.max(levelRows, isShortMobile ? 5 : 7);
+    const aimReserve = isShortMobile ? 44 : 70;
+    const heightRadius = (bottom - topReserve - aimReserve) / (2 + (visibleRows - 1) * 1.74);
+    const minRadius = isShortMobile ? 12 : 16;
+    state.radius = clamp(Math.min(widthRadius, heightRadius), minRadius, 30);
     state.rowHeight = state.radius * 1.74;
     const gridWidth = state.cols * state.radius * 2 + state.radius;
     state.left = (state.width - gridWidth) / 2;
     state.right = state.left + gridWidth;
-    state.top = state.width < 760 ? 126 : 94;
-    state.bottom = state.height - clamp(state.height * 0.085, 54, 78);
+    state.top = topReserve;
+    state.bottom = bottom;
     state.shooter.x = state.width / 2;
     state.shooter.y = state.bottom;
     state.pointer.x = state.shooter.x;
