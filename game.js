@@ -124,6 +124,18 @@
     };
   }
 
+  function startingRowsForLevel(level = state.level) {
+    const rows = levelConfig(level).startingRows;
+    const oddity = levelOddity(level);
+    const isShortMobile = state.width < 760 && state.height < 560;
+
+    if (oddity.upsideDown && isShortMobile) {
+      const rowCap = state.height < 320 ? 3 : state.height < 360 ? 4 : 5;
+      return Math.min(rows, rowCap);
+    }
+    return rows;
+  }
+
   function emptyGrid() {
     return Array.from({ length: state.maxRows }, () => Array(state.cols).fill(null));
   }
@@ -131,12 +143,13 @@
   function setupBoard() {
     state.grid = emptyGrid();
     const config = levelConfig(state.level);
+    const startingRows = startingRowsForLevel();
     state.tideLimit = config.tideLimit;
     state.tideCarry = config.tideCarry;
     state.tidesThisLevel = 0;
     state.shotsThisLevel = 0;
 
-    for (let row = 0; row < config.startingRows; row += 1) {
+    for (let row = 0; row < startingRows; row += 1) {
       for (let col = 0; col < state.cols; col += 1) {
         if (row % 2 === 1 && col === state.cols - 1 && state.width < 620) continue;
         const paletteSize = row < 2 ? Math.max(4, config.paletteSize - 1) : config.paletteSize;
@@ -182,7 +195,7 @@
     const rect = canvas.parentElement.getBoundingClientRect();
     state.dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
     state.width = Math.max(320, rect.width);
-    state.height = Math.max(320, rect.height);
+    state.height = Math.max(280, rect.height);
 
     canvas.width = Math.floor(state.width * state.dpr);
     canvas.height = Math.floor(state.height * state.dpr);
@@ -197,15 +210,22 @@
     state.maxRows = state.height < 480 ? 10 : state.height < 650 ? 12 : 13;
     const horizontalPadding = clamp(state.width * 0.045, 18, 46);
     const widthRadius = (state.width - horizontalPadding * 2) / (state.cols * 2 + 1);
-    const topReserve = isMobile ? (isShortMobile ? 130 : 138) : 94;
+    const topReserve = oddity.upsideDown && isShortMobile
+      ? clamp(state.height * 0.25, 84, 104)
+      : isMobile
+        ? (isShortMobile ? 130 : 138)
+        : 94;
     const baseShooterReserve = isMobile ? (isShortMobile ? 62 : 74) : clamp(state.height * 0.085, 54, 78);
-    const shooterReserve = oddity.upsideDown ? Math.max(baseShooterReserve, isMobile ? (isShortMobile ? 122 : 154) : 122) : baseShooterReserve;
+    const upsideShooterReserve = isMobile
+      ? (isShortMobile ? clamp(state.height * 0.32, 120, 132) : clamp(state.height * 0.18, 150, 176))
+      : 122;
+    const shooterReserve = oddity.upsideDown ? Math.max(baseShooterReserve, upsideShooterReserve) : baseShooterReserve;
     const bottom = state.height - shooterReserve;
-    const levelRows = levelConfig(state.level).startingRows;
-    const visibleRows = Math.max(levelRows, isShortMobile ? 5 : 7);
+    const levelRows = startingRowsForLevel();
+    const visibleRows = Math.max(levelRows, oddity.upsideDown && isShortMobile ? levelRows : isShortMobile ? 5 : 7);
     const aimReserve = isShortMobile ? 44 : 70;
     const heightRadius = (bottom - topReserve - aimReserve) / (2 + (visibleRows - 1) * 1.74);
-    const minRadius = isShortMobile ? 12 : 16;
+    const minRadius = oddity.upsideDown && isShortMobile ? 9 : isShortMobile ? 12 : 16;
     state.radius = clamp(Math.min(widthRadius, heightRadius), minRadius, 30);
     state.rowHeight = state.radius * 1.74;
     const gridWidth = state.cols * state.radius * 2 + state.radius;
