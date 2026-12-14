@@ -7,7 +7,8 @@ ENV PORT=8000
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
-COPY index.html styles.css game.js server.py README.md ./
+COPY index.html styles.css engine.js game.js server.py README.md ./
+COPY assets ./assets
 
 RUN mkdir -p /app/data \
   && useradd --system --uid 10001 --gid users buggle \

@@ -1,1237 +1,767 @@
 (() => {
-  const canvas = document.getElementById("game");
+  "use strict";
+  const { Board, LINE, STEP, MARGIN, PEARL, clamp } = BubbleGame;
+  const $ = (id) => document.getElementById(id);
+  const canvas = $("game");
   const ctx = canvas.getContext("2d");
-
-  const scoreEl = document.getElementById("score");
-  const streakEl = document.getElementById("streak");
-  const levelEl = document.getElementById("level");
-  const tideEl = document.getElementById("tide");
-  const moodEl = document.getElementById("mood");
-  const nextBubbleEl = document.getElementById("nextBubble");
-  const nextLabelEl = document.getElementById("nextLabel");
-  const pauseButton = document.getElementById("pause");
-  const restartButton = document.getElementById("restart");
-  const messageEl = document.getElementById("message");
-  const messageTitleEl = document.getElementById("messageTitle");
-  const messageTextEl = document.getElementById("messageText");
-  const leaderboardEl = document.querySelector(".leaderboard");
-  const highscoresEl = document.getElementById("highscores");
-  const scoreFormEl = document.getElementById("scoreForm");
-  const playerNameEl = document.getElementById("playerName");
-  const saveScoreEl = document.getElementById("saveScore");
-  const toggleScoresEl = document.getElementById("toggleScores");
-  const refreshScoresEl = document.getElementById("refreshScores");
-  const scoreStatusEl = document.getElementById("scoreStatus");
-
-  const COLORS = [
-    { id: "coral", name: "coral", base: "#ff4c4c", dark: "#ac151d", light: "#fff0ed" },
-    { id: "sun", name: "sun", base: "#ffe957", dark: "#c49a00", light: "#fffbd5" },
-    { id: "lagoon", name: "lagoon", base: "#24d5cf", dark: "#008c94", light: "#e4fffb" },
-    { id: "leaf", name: "leaf", base: "#2ddc51", dark: "#118e2e", light: "#e8ffe8" },
-    { id: "violet", name: "violet", base: "#cf45df", dark: "#8e1495", light: "#fee8ff" },
-    { id: "blue", name: "blue", base: "#2556f2", dark: "#1028a9", light: "#ebefff" }
+  const dialog = document.querySelector("dialog");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const shell = new Image();
+  shell.src = "assets/shell.webp";
+  const tau = Math.PI * 2;
+  const format = (value) => value.toLocaleString();
+  const palette = [
+    ["Pink", "#ffaece", "#ff397f", "#dc0648", "#880345", "#ff759f"],
+    ["Blue", "#a3faff", "#1dbfff", "#0060e8", "#102493", "#21eeff"],
+    ["Gold", "#fffccb", "#ffeb39", "#ff9d00", "#c64802", "#fff13b"],
+    ["Green", "#dcff9e", "#69ef40", "#08b759", "#016749", "#87ff54"],
+    ["Purple", "#f0b5ff", "#c056ff", "#8223ea", "#480b9c", "#e685ff"],
+    ["Orange", "#ffd5aa", "#ff9336", "#f4410d", "#ac1720", "#ffaf40"],
+    ["Pearl", "#ffffff", "#ffddfe", "#9aefff", "#8273ea", "#ffffff"]
   ];
-
-  const PEARL = {
-    id: "pearl",
-    name: "pearl",
-    base: "#f8fbff",
-    dark: "#91a7bc",
-    light: "#ffffff"
+  const symbols = ["♥", "◆", "★", "●", "▲", "✚", "✦"];
+  const view = {};
+  let board, aim, guide, flight, pointer, panel, audio;
+  let effects = [],
+    last = 0,
+    rise = 0,
+    kick = 0,
+    endDelay = 0;
+  let dirty = true;
+  shell.onload = () => {
+    dirty = true;
   };
+  let bonus = 0,
+    noticeTime = 0;
+  const keys = new Set();
 
-  const state = {
-    dpr: 1,
-    width: 1,
-    height: 1,
-    radius: 24,
-    cols: 14,
-    maxRows: 13,
-    rowHeight: 42,
-    left: 40,
-    right: 1,
-    top: 96,
-    bottom: 1,
-    shooter: { x: 0, y: 0 },
-    pointer: { x: 0, y: 0 },
-    aim: -Math.PI / 2,
-    grid: [],
-    current: null,
-    next: null,
-    projectile: null,
-    particles: [],
-    floaters: [],
-    score: 0,
-    streak: 0,
-    level: 1,
-    clears: 0,
-    misses: 0,
-    shots: 0,
-    shotsThisLevel: 0,
-    tideLimit: 7,
-    tideCarry: 0,
-    tidesThisLevel: 0,
-    totalTides: 0,
-    bestSubmitted: 0,
-    paused: false,
-    ended: false,
-    transitioning: false,
-    messageTimer: 0,
-    lastTime: 0,
-    waveTime: 0
-  };
-
-  const rand = (min, max) => min + Math.random() * (max - min);
-  const choice = (items) => items[Math.floor(Math.random() * items.length)];
-  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-  const hasScoreServer = () => window.location.protocol !== "file:";
-  const AIM_MARGIN = 0.12;
-  const oddityRepeats = (level, firstLevel) => level >= firstLevel && (level - firstLevel) % 13 === 0;
-
-  function levelOddity(level = state.level) {
-    if (oddityRepeats(level, 10)) {
-      return {
-        mood: "upside down",
-        title: "Topsy-turvy",
-        text: `level ${level}`,
-        upsideDown: true
-      };
+  function read(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
     }
-    if (oddityRepeats(level, 14)) {
-      return {
-        mood: "mirror lake",
-        title: "Mirror lake",
-        text: "left feels right",
-        mirrorAim: true
-      };
+  }
+  function write(key, value) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      /* Optional preferences. */
     }
-    return {};
   }
+  let sound = read("bubbleSound") !== "off";
+  $("symbols").checked = read("bubbleShapes") === "on";
+  $("sound").setAttribute("aria-pressed", sound);
+  $("playerName").value = read("bugglePlayerName") || "";
 
-  function levelConfig(level) {
-    const pressure = Math.max(0, level - 1);
-    const baseRows = state.width < 620 ? 5 : 6;
-    const rowBonus = Math.min(2, Math.floor(pressure / 3));
-    const tideFloor = level >= 20 ? 3 : 4;
-    return {
-      startingRows: Math.min(baseRows + rowBonus, state.width < 620 ? 7 : 8),
-      paletteSize: Math.round(clamp(4 + Math.floor(pressure / 2), 4, COLORS.length)),
-      tideLimit: Math.round(clamp(8 - Math.floor(pressure / 3), tideFloor, 8)),
-      tideCarry: Math.round(clamp(Math.floor((pressure - 3) / 5), 0, 2)),
-      swellEvery: pressure < 5 ? 0 : Math.round(clamp(7 - Math.floor(pressure / 4), 3, 7)),
-      undertowEvery: pressure < 19 ? 0 : Math.round(clamp(10 - Math.floor((pressure - 19) / 3), 5, 10)),
-      pearlEvery: Math.round(clamp(8 - Math.floor(pressure / 5), 6, 8))
-    };
-  }
-
-  function startingRowsForLevel(level = state.level) {
-    const rows = levelConfig(level).startingRows;
-    const oddity = levelOddity(level);
-    const isShortMobile = state.width < 760 && state.height < 560;
-
-    if (oddity.upsideDown && isShortMobile) {
-      const rowCap = state.height < 320 ? 3 : state.height < 360 ? 4 : 5;
-      return Math.min(rows, rowCap);
+  function unlockAudio() {
+    if (!sound || !window.AudioContext) return;
+    try {
+      audio ??= new AudioContext();
+      if (audio.state === "suspended") audio.resume().catch(() => {});
+    } catch {
+      audio = null;
     }
-    return rows;
+  }
+  function tone(start, end, delay = 0, duration = 0.12, volume = 0.055) {
+    if (!audio || !sound || audio.state !== "running") return;
+    const at = audio.currentTime + delay;
+    const osc = audio.createOscillator(),
+      gain = audio.createGain();
+    osc.frequency.setValueAtTime(start, at);
+    osc.frequency.exponentialRampToValueAtTime(end, at + duration);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(volume, at + 0.009);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(at);
+    osc.stop(at + duration);
   }
 
-  function emptyGrid() {
-    return Array.from({ length: state.maxRows }, () => Array(state.cols).fill(null));
-  }
-
-  function setupBoard() {
-    state.grid = emptyGrid();
-    const config = levelConfig(state.level);
-    const startingRows = startingRowsForLevel();
-    state.tideLimit = config.tideLimit;
-    state.tideCarry = config.tideCarry;
-    state.tidesThisLevel = 0;
-    state.shotsThisLevel = 0;
-
-    for (let row = 0; row < startingRows; row += 1) {
-      for (let col = 0; col < state.cols; col += 1) {
-        if (row % 2 === 1 && col === state.cols - 1 && state.width < 620) continue;
-        const paletteSize = row < 2 ? Math.max(4, config.paletteSize - 1) : config.paletteSize;
-        const palette = COLORS.slice(0, paletteSize);
-        state.grid[row][col] = {
-          color: choice(palette).id,
-          wobble: rand(0, Math.PI * 2),
-          born: performance.now()
-        };
-      }
+  function circle(g, x, y, radius, fill, stroke, width) {
+    g.beginPath();
+    g.arc(x, y, radius, 0, tau);
+    if (fill) {
+      g.fillStyle = fill;
+      g.fill();
+    }
+    if (stroke) {
+      g.strokeStyle = stroke;
+      g.lineWidth = width;
+      g.stroke();
     }
   }
 
-  function resetGame() {
-    state.score = 0;
-    state.streak = 0;
-    state.level = 1;
-    state.clears = 0;
-    state.misses = 0;
-    state.shots = 0;
-    state.shotsThisLevel = 0;
-    state.tideCarry = 0;
-    state.tidesThisLevel = 0;
-    state.totalTides = 0;
-    state.bestSubmitted = 0;
-    state.projectile = null;
-    state.particles = [];
-    state.floaters = [];
-    state.paused = false;
-    state.ended = false;
-    state.transitioning = false;
-    delete leaderboardEl.dataset.touched;
-    syncScoresPanel();
-    pauseButton.textContent = "Pause";
-    setupBoard();
-    state.current = randomShot();
-    state.next = randomShot();
-    showMessage("Ready", "quiet round", 1600);
-    updateHud();
+  // Pre-render the layers of glass once. A full board is then just sprite blits.
+  function sprite([, light, base, mid, dark, rim]) {
+    const image = document.createElement("canvas");
+    image.width = image.height = 192;
+    const g = image.getContext("2d");
+    g.translate(96, 96);
+    g.scale(91, 91);
+    const gradient = g.createRadialGradient(-0.36, -0.55, 0.02, 0, 0.04, 1.08);
+    [light, base, mid, dark, rim].forEach((color, i) =>
+      gradient.addColorStop([0, 0.42, 0.71, 0.88, 1][i], color)
+    );
+    circle(g, 0, 0, 0.99, gradient, "#061454a6", 0.028);
+    g.save();
+    g.scale(1, 0.58);
+    const glow = g.createRadialGradient(0.1, 1, 0, 0.1, 1, 0.71);
+    glow.addColorStop(0, rim);
+    glow.addColorStop(1, rim + "00");
+    g.globalCompositeOperation = "screen";
+    g.globalAlpha = 0.67;
+    circle(g, 0.1, 1, 0.71, glow);
+    g.restore();
+    g.lineCap = "round";
+    function arc(radius, start, end, width, color) {
+      g.beginPath();
+      g.arc(0, 0, radius, start, end);
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.stroke();
+    }
+    arc(0.94, 3.13, 5.85, 0.042, "#ffffff70");
+    arc(0.864, 0.48, 1.65, 0.05, rim);
+    arc(0.86, 0.86, 1.19, 0.035, "#ffffffcb");
+    g.beginPath();
+    g.ellipse(-0.366, -0.557, 0.294, 0.158, -0.52, 0, tau);
+    g.fillStyle = "#fffffff2";
+    g.fill();
+    circle(g, -0.68, -0.243, 0.078, "#ffffffdc");
+    circle(g, 0.42, 0.63, 0.048, "#ffffffbf");
+    return image;
+  }
+  const sprites = palette.map(sprite);
+  function bubble(g, x, y, radius, color) {
+    const side = radius * 1.045;
+    g.drawImage(sprites[color], x - side, y - side, side * 2, side * 2);
+    if ($("symbols").checked || color === PEARL) {
+      g.font = "900 " + radius * 1.02 + "px sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillStyle = "#081554bd";
+      g.fillText(symbols[color], x, y + radius * 0.09);
+    }
   }
 
   function resize() {
-    const rect = canvas.parentElement.getBoundingClientRect();
-    state.dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
-    state.width = Math.max(320, rect.width);
-    state.height = Math.max(280, rect.height);
-
-    canvas.width = Math.floor(state.width * state.dpr);
-    canvas.height = Math.floor(state.height * state.dpr);
-    canvas.style.width = `${state.width}px`;
-    canvas.style.height = `${state.height}px`;
-    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
-
-    const isMobile = state.width < 760;
-    const isShortMobile = isMobile && state.height < 560;
-    const oddity = levelOddity();
-    state.cols = state.width < 430 ? 8 : state.width < 620 ? 9 : state.width < 760 ? 11 : 14;
-    state.maxRows = state.height < 480 ? 10 : state.height < 650 ? 12 : 13;
-    const horizontalPadding = clamp(state.width * 0.045, 18, 46);
-    const widthRadius = (state.width - horizontalPadding * 2) / (state.cols * 2 + 1);
-    const topReserve = oddity.upsideDown && isShortMobile
-      ? clamp(state.height * 0.25, 84, 104)
-      : isMobile
-        ? (isShortMobile ? 130 : 138)
-        : 94;
-    const baseShooterReserve = isMobile ? (isShortMobile ? 62 : 74) : clamp(state.height * 0.085, 54, 78);
-    const upsideShooterReserve = isMobile
-      ? (isShortMobile ? clamp(state.height * 0.32, 120, 132) : clamp(state.height * 0.18, 150, 176))
-      : 122;
-    const shooterReserve = oddity.upsideDown ? Math.max(baseShooterReserve, upsideShooterReserve) : baseShooterReserve;
-    const bottom = state.height - shooterReserve;
-    const levelRows = startingRowsForLevel();
-    const visibleRows = Math.max(levelRows, oddity.upsideDown && isShortMobile ? levelRows : isShortMobile ? 5 : 7);
-    const aimReserve = isShortMobile ? 44 : 70;
-    const heightRadius = (bottom - topReserve - aimReserve) / (2 + (visibleRows - 1) * 1.74);
-    const minRadius = oddity.upsideDown && isShortMobile ? 9 : isShortMobile ? 12 : 16;
-    state.radius = clamp(Math.min(widthRadius, heightRadius), minRadius, 30);
-    state.rowHeight = state.radius * 1.74;
-    const gridWidth = state.cols * state.radius * 2 + state.radius;
-    state.left = (state.width - gridWidth) / 2;
-    state.right = state.left + gridWidth;
-    state.top = topReserve;
-    state.bottom = bottom;
-    state.shooter.x = state.width / 2;
-    state.shooter.y = state.bottom;
-    state.pointer.x = state.shooter.x;
-    state.pointer.y = state.shooter.y - 180;
-
-    if (!state.grid.length || state.grid.length !== state.maxRows || state.grid[0].length !== state.cols) {
-      resetGame();
-    }
+    const { width: w, height: h } = canvas.getBoundingClientRect();
+    if (!w || !h) return;
+    const dpr = Math.min(2, Math.max(w < 1600 ? 1.5 : 1, window.devicePixelRatio || 1));
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    const pad = Math.min(14, h * 0.018);
+    const scale = Math.min((w - 2 * pad) / (board.cols * 2 + 0.55), (h - pad) / (LINE + 5.8));
+    const size = clamp(scale, Math.min(18, h / 19), w / 14);
+    const top = pad;
+    board.origin.y = (h - size * 2.26 - top) / scale;
+    Object.assign(view, { w, h, dpr, scale, size, top, left: w / 2 - board.cols * scale });
+    const dock = $("dock");
+    dock.style.top =
+      (board.config.upsideDown ? h - (top + board.origin.y * scale) : top + board.origin.y * scale) + "px";
+    dock.style.setProperty("--size", size + "px");
+    guide = null;
+    dirty = true;
+    pointer = null;
   }
 
-  function colorById(id) {
-    return COLORS.find((color) => color.id === id) || PEARL;
-  }
-
-  function activeColorIds() {
-    const ids = new Set();
-    forEachBubble((bubble) => ids.add(bubble.color));
-    return ids.size ? [...ids] : COLORS.map((color) => color.id);
-  }
-
-  function randomShot() {
-    if ((state.shots + 1) % levelConfig(state.level).pearlEvery === 0) return { color: "pearl", pearl: true };
-    return { color: choice(activeColorIds()), pearl: false };
-  }
-
-  function nextTideRows() {
-    const config = levelConfig(state.level);
-    if (!config.swellEvery) return 1;
-    return (state.tidesThisLevel + 1) % config.swellEvery === 0 ? 2 : 1;
-  }
-
-  function forEachBubble(callback) {
-    for (let row = 0; row < state.grid.length; row += 1) {
-      for (let col = 0; col < state.grid[row].length; col += 1) {
-        const bubble = state.grid[row][col];
-        if (bubble) callback(bubble, row, col);
-      }
-    }
-  }
-
-  function cellCenter(row, col) {
-    return {
-      x: state.left + state.radius + col * state.radius * 2 + (row % 2 ? state.radius : 0),
-      y: state.top + state.radius + row * state.rowHeight
-    };
-  }
-
-  function inBounds(row, col) {
-    return row >= 0 && row < state.maxRows && col >= 0 && col < state.cols;
-  }
-
-  function neighbors(row, col) {
-    const parity = row % 2;
-    const offsets = parity
-      ? [[0, -1], [0, 1], [-1, 0], [-1, 1], [1, 0], [1, 1]]
-      : [[0, -1], [0, 1], [-1, -1], [-1, 0], [1, -1], [1, 0]];
-    return offsets
-      .map(([dr, dc]) => [row + dr, col + dc])
-      .filter(([r, c]) => inBounds(r, c));
-  }
-
-  function nearestOpenCell(x, y) {
-    let best = null;
-    let bestDistance = Infinity;
-
-    for (let row = 0; row < state.maxRows; row += 1) {
-      for (let col = 0; col < state.cols; col += 1) {
-        if (state.grid[row][col]) continue;
-        const center = cellCenter(row, col);
-        if (center.x < state.left + state.radius * 0.5 || center.x > state.right - state.radius * 0.5) continue;
-        const distance = Math.hypot(center.x - x, center.y - y);
-        if (distance < bestDistance) {
-          bestDistance = distance;
-          best = { row, col, distance };
-        }
-      }
-    }
-
-    return best;
-  }
-
-  function choosePearlColor(row, col) {
-    const neighborColors = neighbors(row, col)
-      .map(([r, c]) => state.grid[r][c])
-      .filter(Boolean)
-      .map((bubble) => bubble.color);
-
-    if (!neighborColors.length) return choice(activeColorIds());
-
-    let best = neighborColors[0];
-    let bestScore = -1;
-    for (const color of new Set(neighborColors)) {
-      const test = clusterFrom(row, col, color, { pretend: true });
-      const sameNeighbors = neighborColors.filter((id) => id === color).length;
-      const score = test.length * 3 + sameNeighbors;
-      if (score > bestScore) {
-        best = color;
-        bestScore = score;
-      }
-    }
-    return best;
-  }
-
-  function clusterFrom(row, col, color, options = {}) {
-    const visited = new Set();
-    const stack = [[row, col]];
-    const cluster = [];
-
-    while (stack.length) {
-      const [r, c] = stack.pop();
-      const key = `${r}:${c}`;
-      if (visited.has(key) || !inBounds(r, c)) continue;
-      visited.add(key);
-
-      const bubble = options.pretend && r === row && c === col ? { color } : state.grid[r][c];
-      if (!bubble || bubble.color !== color) continue;
-
-      cluster.push({ row: r, col: c, bubble });
-      for (const next of neighbors(r, c)) stack.push(next);
-    }
-
-    return cluster;
-  }
-
-  function attachedBubbles() {
-    const visited = new Set();
-    const stack = [];
-
-    for (let col = 0; col < state.cols; col += 1) {
-      if (state.grid[0][col]) stack.push([0, col]);
-    }
-
-    while (stack.length) {
-      const [row, col] = stack.pop();
-      const key = `${row}:${col}`;
-      if (visited.has(key)) continue;
-      visited.add(key);
-
-      for (const [nextRow, nextCol] of neighbors(row, col)) {
-        if (state.grid[nextRow][nextCol]) stack.push([nextRow, nextCol]);
-      }
-    }
-
-    return visited;
-  }
-
-  function removeCluster(cluster, source = "pop") {
-    for (const item of cluster) {
-      const center = cellCenter(item.row, item.col);
-      burst(center.x, center.y, item.bubble.color, source === "drop" ? 8 : 14);
-      state.grid[item.row][item.col] = null;
-    }
-  }
-
-  function dropLooseBubbles() {
-    const attached = attachedBubbles();
-    const loose = [];
-
-    forEachBubble((bubble, row, col) => {
-      if (!attached.has(`${row}:${col}`)) loose.push({ bubble, row, col });
-    });
-
-    for (const item of loose) {
-      const center = cellCenter(item.row, item.col);
-      state.floaters.push({
-        x: center.x,
-        y: center.y,
-        vx: rand(-28, 28),
-        vy: rand(45, 105),
-        radius: state.radius,
-        color: item.bubble.color,
-        life: 1
-      });
-      state.grid[item.row][item.col] = null;
-    }
-
-    return loose.length;
-  }
-
-  function attachProjectile() {
-    const projectile = state.projectile;
-    const spot = nearestOpenCell(projectile.x, projectile.y);
-    if (!spot) {
-      endGame();
-      return;
-    }
-
-    const bubble = {
-      color: projectile.pearl ? choosePearlColor(spot.row, spot.col) : projectile.color,
-      wobble: rand(0, Math.PI * 2),
-      born: performance.now()
-    };
-
-    state.grid[spot.row][spot.col] = bubble;
-    state.projectile = null;
-    settleShot(spot.row, spot.col, bubble);
-  }
-
-  function settleShot(row, col, bubble) {
-    const cluster = clusterFrom(row, col, bubble.color);
-    let popped = 0;
-    let dropped = 0;
-    let tideRose = false;
-    const levelMultiplier = 1 + Math.min(0.75, (state.level - 1) * 0.055);
-
-    if (cluster.length >= 3) {
-      removeCluster(cluster);
-      popped = cluster.length;
-      dropped = dropLooseBubbles();
-      state.streak += 1;
-      state.score += Math.round((popped * 30 + dropped * 45 + Math.max(0, state.streak - 1) * 25) * levelMultiplier);
-
-      if (popped >= 5 || dropped >= 3) {
-        showMessage("Nice drift", `${popped + dropped} cleared`, 1200);
-      }
-    } else {
-      state.streak = 0;
-      state.misses += 1;
-      if (state.misses >= state.tideLimit) {
-        const rows = nextTideRows();
-        addTideRows(rows);
-        state.tidesThisLevel += 1;
-        state.totalTides += 1;
-        tideRose = true;
-        state.misses = Math.min(state.tideCarry, state.tideLimit - 1);
-        showMessage(rows > 1 ? "Tide swell" : "Soft tide", rows > 1 ? `${rows} rows rising` : "new row", 1150);
-      }
-    }
-
-    state.current = state.next;
-    state.shots += 1;
-    state.shotsThisLevel += 1;
-    state.next = randomShot();
-
-    if (isBoardClear()) {
-      advanceLevel();
-      updateHud();
-      return;
-    }
-
-    maybeAddDeepTide(tideRose);
-    if (isDangerReached()) endGame();
-    updateHud();
-  }
-
-  function maybeAddDeepTide(tideRose) {
-    const config = levelConfig(state.level);
-    if (!config.undertowEvery || tideRose || state.shotsThisLevel === 0) return false;
-    if (state.shotsThisLevel % config.undertowEvery !== 0) return false;
-
-    addTideRows(1);
-    state.tidesThisLevel += 1;
-    state.totalTides += 1;
-    showMessage("Deep tide", "row rising", 1150);
-    return true;
-  }
-
-  function levelClearBonus() {
-    const calmBonus = state.level * 360;
-    const tideBonus = Math.max(0, state.tideLimit - state.misses) * 45;
-    const resultBonus = Math.max(0, 4 - state.tidesThisLevel) * (90 + state.level * 18);
-    const efficiencyBonus = Math.max(0, 36 - state.shotsThisLevel) * 9;
-    return calmBonus + tideBonus + resultBonus + efficiencyBonus;
-  }
-
-  function advanceLevel() {
-    const clearedLevel = state.level;
-    const bonus = levelClearBonus();
-    state.score += bonus;
-    state.clears += 1;
-    state.level += 1;
-    state.misses = 0;
-    state.tidesThisLevel = 0;
-    const config = levelConfig(state.level);
-    state.tideLimit = config.tideLimit;
-    state.tideCarry = config.tideCarry;
-    state.transitioning = true;
-    showMessage(`Level ${clearedLevel} clear`, `+${bonus} calm bonus`, 1800);
-
-    setTimeout(() => {
-      if (state.ended) return;
-      resize();
-      setupBoard();
-      state.current = randomShot();
-      state.next = randomShot();
-      state.transitioning = false;
-      const oddity = levelOddity();
-      showMessage(oddity.title || `Level ${state.level}`, oddity.text || "fresh drift", oddity.title ? 1700 : 1200);
-      updateHud();
-    }, 700);
-  }
-
-  function makeTideRow() {
-    const palette = activeColorIds();
-    return Array.from({ length: state.cols }, () => ({
-      color: choice(palette),
-      wobble: rand(0, Math.PI * 2),
-      born: performance.now()
-    }));
-  }
-
-  function addTideRows(rows = 1) {
-    for (let count = 0; count < rows; count += 1) {
-      state.grid.pop();
-      state.grid.unshift(makeTideRow());
-    }
-
-    state.floaters.push(...makeTideMotes(rows));
-  }
-
-  function makeTideMotes(rows = 1) {
-    return Array.from({ length: 12 + rows * 8 }, () => ({
-      x: rand(state.left + state.radius, state.right - state.radius),
-      y: state.top + rand(-18 - rows * 10, 8),
-      vx: rand(-10, 10),
-      vy: rand(30, 70 + rows * 12),
-      radius: rand(2, 5),
-      color: choice(COLORS).id,
-      mote: true,
-      life: rand(0.5, 0.9)
-    }));
-  }
-
-  function isBoardClear() {
-    let count = 0;
-    forEachBubble(() => {
-      count += 1;
-    });
-    return count === 0;
-  }
-
-  function isDangerReached() {
-    for (let row = state.maxRows - 2; row < state.maxRows; row += 1) {
-      for (let col = 0; col < state.cols; col += 1) {
-        if (state.grid[row] && state.grid[row][col]) return true;
-      }
-    }
-    return false;
-  }
-
-  function endGame() {
-    state.ended = true;
-    state.transitioning = false;
-    state.projectile = null;
-    delete leaderboardEl.dataset.touched;
-    showMessage("Stillness reached", "save when ready", 999999);
-    syncScoresPanel();
-    loadHighscores();
-    updateHud();
-  }
-
-  function updateHud() {
-    scoreEl.textContent = state.score.toLocaleString();
-    streakEl.textContent = String(state.streak);
-    levelEl.textContent = String(state.level);
-    const swellMark = nextTideRows() > 1 ? "+" : "";
-    const config = levelConfig(state.level);
-    const oddity = levelOddity();
-    const deepTideIn = config.undertowEvery ? config.undertowEvery - (state.shotsThisLevel % config.undertowEvery) : Infinity;
-    tideEl.textContent = `${state.misses}/${state.tideLimit}${swellMark}`;
-    moodEl.textContent = state.paused
-      ? "resting"
-      : state.ended
-        ? "settled"
-        : state.transitioning
-          ? "rising"
-          : state.misses >= state.tideLimit - 1
-            ? "tide near"
-            : deepTideIn <= 2
-              ? "deep tide"
-              : oddity.mood || (state.streak > 1 ? "flowing" : "drift easy");
-
-    const color = colorById(state.next?.color || "lagoon");
-    nextBubbleEl.style.background = bubbleCss(color);
-    nextLabelEl.textContent = state.next?.pearl ? "pearl" : color.name;
-    saveScoreEl.disabled = !state.ended || state.score <= 0 || state.score <= state.bestSubmitted;
-  }
-
-  function bubbleCss(color) {
-    return `
-      radial-gradient(circle at 31% 25%, rgba(255,255,255,0.94) 0 16%, transparent 17%),
-      radial-gradient(circle at 65% 72%, rgba(0,0,0,0.16) 0 24%, transparent 25%),
-      linear-gradient(135deg, ${color.light} 0%, ${color.base} 38%, ${color.dark} 100%)
-    `;
-  }
-
-  function showMessage(title, text, duration) {
-    messageTitleEl.textContent = title;
-    messageTextEl.textContent = text;
-    messageEl.classList.add("is-visible");
-    state.messageTimer = duration;
-  }
-
-  function setScoreStatus(text) {
-    scoreStatusEl.textContent = text;
-  }
-
-  function storedPlayerName() {
-    try {
-      return window.localStorage.getItem("bugglePlayerName") || "";
-    } catch (_error) {
-      return "";
-    }
-  }
-
-  function rememberPlayerName(name) {
-    try {
-      window.localStorage.setItem("bugglePlayerName", name);
-    } catch (_error) {
-      // Local storage can be blocked in private contexts.
-    }
-  }
-
-  function cleanPlayerName(name) {
-    return name.replace(/[^a-z0-9 _-]/gi, "").trim().slice(0, 16) || "Anonymous";
-  }
-
-  function renderHighscores(scores) {
-    highscoresEl.replaceChildren();
-
-    if (!scores.length) {
-      const empty = document.createElement("li");
-      empty.className = "empty-score";
-      const label = document.createElement("strong");
-      label.textContent = hasScoreServer() ? "No scores yet" : "Server off";
-      empty.append(label);
-      highscoresEl.append(empty);
-      return;
-    }
-
-    for (const [index, score] of scores.entries()) {
-      const item = document.createElement("li");
-      const rank = document.createElement("em");
-      const name = document.createElement("strong");
-      const detail = document.createElement("small");
-
-      rank.textContent = String(index + 1);
-      name.textContent = score.name;
-      detail.textContent = `${Number(score.score).toLocaleString()} L${score.level}`;
-
-      item.append(rank, name, detail);
-      highscoresEl.append(item);
-    }
-  }
-
-  async function loadHighscores() {
-    if (!hasScoreServer()) {
-      renderHighscores([]);
-      setScoreStatus("server off");
-      return;
-    }
-
-    try {
-      const response = await fetch("/api/highscores?limit=5");
-      if (!response.ok) throw new Error("Score server failed");
-      const data = await response.json();
-      renderHighscores(data.scores || []);
-      setScoreStatus(data.scores?.length ? "synced" : "empty board");
-    } catch (_error) {
-      renderHighscores([]);
-      setScoreStatus("server off");
-    }
-  }
-
-  async function submitScore(event) {
-    event.preventDefault();
-    if (!state.ended) {
-      setScoreStatus("game over first");
-      return;
-    }
-    if (state.score <= 0) {
-      setScoreStatus("score first");
-      return;
-    }
-    if (!hasScoreServer()) {
-      setScoreStatus("server off");
-      return;
-    }
-
-    const name = cleanPlayerName(playerNameEl.value);
-    playerNameEl.value = name;
-    rememberPlayerName(name);
-    saveScoreEl.disabled = true;
-    setScoreStatus("saving");
-
-    try {
-      const response = await fetch("/api/highscores", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          score: state.score,
-          level: state.level,
-          clears: state.clears,
-          shots: state.shots
-        })
-      });
-      if (!response.ok) throw new Error("Save failed");
-      state.bestSubmitted = state.score;
-      setScoreStatus("saved");
-      await loadHighscores();
-    } catch (_error) {
-      saveScoreEl.disabled = false;
-      setScoreStatus("save failed");
-    }
-  }
-
-  function syncScoresPanel() {
-    leaderboardEl.classList.toggle("is-visible", state.ended);
-    if (!state.ended) {
-      leaderboardEl.classList.remove("is-open");
-      toggleScoresEl.textContent = "Scores";
-      return;
-    }
-
-    const isMobile = window.matchMedia("(max-width: 760px)").matches;
-    if (!isMobile || !leaderboardEl.dataset.touched) {
-      leaderboardEl.classList.add("is-open");
-    }
-    toggleScoresEl.textContent = leaderboardEl.classList.contains("is-open") ? "Close" : "Scores";
-  }
-
-  function shoot() {
-    if (state.projectile || state.paused || state.ended || state.transitioning) return;
-
-    state.projectile = {
-      x: state.shooter.x,
-      y: state.shooter.y - state.radius * 1.28,
-      vx: Math.cos(state.aim) * 760,
-      vy: Math.sin(state.aim) * 760,
-      color: state.current.color,
-      pearl: state.current.pearl,
-      spin: 0
-    };
-  }
-
-  function updateAim(x, y) {
-    state.pointer.x = x;
-    state.pointer.y = y;
-    const target = aimTargetForPoint(x, y);
-    const angle = Math.atan2(target.y - state.shooter.y, target.x - state.shooter.x);
-    state.aim = clamp(angle, -Math.PI + AIM_MARGIN, -AIM_MARGIN);
-  }
-
-  function inputPointToWorld(point) {
-    const oddity = levelOddity();
-    let x = point.x;
-    let y = point.y;
-    if (oddity.upsideDown) {
-      x = state.width - x;
-      y = state.height - y;
-    }
-    return { x, y };
-  }
-
-  function aimTargetForPoint(x, y) {
-    const oddity = levelOddity();
-    return {
-      x: oddity.mirrorAim ? state.width - x : x,
-      y
-    };
-  }
-
-  function pointerPosition(event) {
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top
-    };
-  }
-
-  function handlePointerMove(event) {
-    const point = inputPointToWorld(pointerPosition(event));
-    updateAim(point.x, point.y);
-  }
-
-  function handlePointerDown(event) {
-    const point = inputPointToWorld(pointerPosition(event));
-    updateAim(point.x, point.y);
-    shoot();
-  }
-
-  function update(dt) {
-    if (state.paused) return;
-
-    state.waveTime += dt;
-
-    if (state.messageTimer > 0) {
-      state.messageTimer -= dt * 1000;
-      if (state.messageTimer <= 0 && !state.ended) messageEl.classList.remove("is-visible");
-    }
-
-    updateProjectile(dt);
-    updateParticles(dt);
-  }
-
-  function updateProjectile(dt) {
-    const p = state.projectile;
-    if (!p) return;
-
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.spin += dt * 4;
-
-    const wallLeft = state.left + state.radius;
-    const wallRight = state.right - state.radius;
-    if (p.x <= wallLeft) {
-      p.x = wallLeft;
-      p.vx = Math.abs(p.vx);
-      wallPing(p.x, p.y);
-    }
-    if (p.x >= wallRight) {
-      p.x = wallRight;
-      p.vx = -Math.abs(p.vx);
-      wallPing(p.x, p.y);
-    }
-
-    if (p.y <= state.top + state.radius * 0.25) {
-      attachProjectile();
-      return;
-    }
-
-    let collided = false;
-    forEachBubble((_bubble, row, col) => {
-      if (collided) return;
-      const center = cellCenter(row, col);
-      if (Math.hypot(center.x - p.x, center.y - p.y) <= state.radius * 1.86) {
-        collided = true;
-      }
-    });
-
-    if (collided) attachProjectile();
-  }
-
-  function updateParticles(dt) {
-    state.particles = state.particles.filter((particle) => {
-      particle.x += particle.vx * dt;
-      particle.y += particle.vy * dt;
-      particle.vy += 18 * dt;
-      particle.life -= dt * 1.9;
-      return particle.life > 0;
-    });
-
-    state.floaters = state.floaters.filter((bubble) => {
-      bubble.x += bubble.vx * dt;
-      bubble.y += bubble.vy * dt;
-      bubble.vy += bubble.mote ? 22 * dt : 170 * dt;
-      bubble.life -= dt * (bubble.mote ? 0.8 : 0.55);
-      return bubble.life > 0 && bubble.y < state.height + state.radius * 3;
-    });
-  }
-
-  function burst(x, y, colorId, count) {
-    const color = colorById(colorId);
-    for (let index = 0; index < count; index += 1) {
-      const angle = rand(0, Math.PI * 2);
-      const speed = rand(42, 155);
-      state.particles.push({
-        x,
-        y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        size: rand(2.4, 5.8),
-        color: color.base,
-        life: rand(0.35, 0.85)
-      });
-    }
-  }
-
-  function wallPing(x, y) {
-    for (let index = 0; index < 5; index += 1) {
-      state.particles.push({
-        x,
-        y,
-        vx: rand(-18, 18),
-        vy: rand(-38, 18),
-        size: rand(2, 4),
-        color: "rgba(255,255,255,0.86)",
-        life: rand(0.22, 0.45)
-      });
-    }
-  }
-
-  function render() {
-    ctx.clearRect(0, 0, state.width, state.height);
-    drawBackground();
-    withWorldRender(() => {
-      drawPlayBounds();
-      drawAimPath();
-      drawGrid();
-      drawFloaters();
-      drawProjectile();
-      drawShooter();
-      drawParticles();
-    });
-    if (state.paused) drawVeil("Paused");
-    if (state.ended) drawVeil("");
-  }
-
-  function withWorldRender(draw) {
-    const oddity = levelOddity();
-    ctx.save();
-    if (oddity.upsideDown) {
-      ctx.translate(state.width, state.height);
-      ctx.rotate(Math.PI);
-    }
-    draw();
-    ctx.restore();
-  }
-
-  function drawBackground() {
-    const sky = ctx.createLinearGradient(0, 0, state.width, state.height);
-    sky.addColorStop(0, "#f8f3e6");
-    sky.addColorStop(0.42, "#dceefa");
-    sky.addColorStop(0.72, "#e6f2e8");
-    sky.addColorStop(1, "#f7dfef");
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, state.width, state.height);
-
-    ctx.save();
-    ctx.globalAlpha = 0.22;
-    for (let band = 0; band < 4; band += 1) {
-      ctx.beginPath();
-      const yBase = state.height * (0.18 + band * 0.18);
-      ctx.moveTo(0, yBase);
-      for (let x = 0; x <= state.width; x += 44) {
-        const y = yBase + Math.sin(x * 0.012 + state.waveTime * (0.45 + band * 0.12)) * (16 + band * 3);
-        ctx.lineTo(x, y);
-      }
-      ctx.lineTo(state.width, state.height);
-      ctx.lineTo(0, state.height);
-      const wash = ctx.createLinearGradient(0, yBase, state.width, state.height);
-      wash.addColorStop(0, band % 2 ? "rgba(255,255,255,0.5)" : "rgba(102,190,210,0.28)");
-      wash.addColorStop(1, band % 2 ? "rgba(244,168,208,0.32)" : "rgba(255,233,109,0.24)");
-      ctx.fillStyle = wash;
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  function drawPlayBounds() {
-    ctx.save();
-    ctx.strokeStyle = "rgba(66, 84, 128, 0.18)";
-    ctx.lineWidth = 3;
-    ctx.lineCap = "round";
-    const bottom = state.shooter.y - state.radius * 2.5;
-    roundedRect(state.left - state.radius * 0.45, state.top - state.radius * 0.85, state.right - state.left + state.radius * 0.9, bottom - state.top + state.radius, 24);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawGrid() {
-    forEachBubble((bubble, row, col) => {
-      const center = cellCenter(row, col);
-      const wobble = Math.sin(state.waveTime * 1.4 + bubble.wobble) * 0.7;
-      drawBubble(center.x, center.y + wobble, state.radius, bubble.color);
-    });
-  }
-
-  function drawAimPath() {
-    if (state.projectile || state.paused || state.ended || state.transitioning) return;
-
-    const dots = predictPath();
-    ctx.save();
-    for (let index = 0; index < dots.length; index += 1) {
-      const dot = dots[index];
-      const alpha = 0.68 * (1 - index / (dots.length + 2));
-      const size = clamp(state.radius * (0.14 + index * 0.005), 3, 6);
-      ctx.globalAlpha = alpha;
-      drawBubble(dot.x, dot.y, size, state.current.color, true);
-    }
-    ctx.restore();
-  }
-
-  function predictPath() {
-    const dots = [];
-    const pos = {
-      x: state.shooter.x,
-      y: state.shooter.y - state.radius * 1.6
-    };
-    const vel = {
-      x: Math.cos(state.aim),
-      y: Math.sin(state.aim)
-    };
-    const step = state.radius * 0.54;
-    let traveled = 0;
-    let nextDot = state.radius * 0.9;
-    const wallLeft = state.left + state.radius;
-    const wallRight = state.right - state.radius;
-
-    for (let index = 0; index < 900; index += 1) {
-      pos.x += vel.x * step;
-      pos.y += vel.y * step;
-      traveled += step;
-
-      if (pos.x <= wallLeft) {
-        pos.x = wallLeft;
-        vel.x = Math.abs(vel.x);
-      }
-      if (pos.x >= wallRight) {
-        pos.x = wallRight;
-        vel.x = -Math.abs(vel.x);
-      }
-
-      if (traveled >= nextDot) {
-        dots.push({ x: pos.x, y: pos.y });
-        nextDot += state.radius * 1.05;
-      }
-
-      if (pos.y <= state.top + state.radius * 0.5 || aimHitsBubble(pos.x, pos.y)) break;
-      if (dots.length >= 24) break;
-    }
-
-    return dots;
-  }
-
-  function aimHitsBubble(x, y) {
-    let hit = false;
-    forEachBubble((_bubble, row, col) => {
-      if (hit) return;
-      const center = cellCenter(row, col);
-      if (Math.hypot(center.x - x, center.y - y) <= state.radius * 1.86) hit = true;
-    });
-    return hit;
-  }
-
-  function drawProjectile() {
-    if (!state.projectile) return;
-    drawBubble(state.projectile.x, state.projectile.y, state.radius, state.projectile.color);
-  }
-
-  function drawShooter() {
-    const current = state.current || { color: "lagoon" };
-    const baseRadius = state.radius * 1.2;
-    const x = state.shooter.x;
-    const y = state.shooter.y;
-
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(state.aim + Math.PI / 2);
-    ctx.fillStyle = "rgba(38,48,66,0.18)";
-    roundedRect(-state.radius * 0.18, -state.radius * 1.92, state.radius * 0.36, state.radius * 1.5, state.radius * 0.18);
-    ctx.fill();
-    ctx.restore();
-
-    drawBubble(x, y, baseRadius, current.color);
-
-    ctx.save();
-    ctx.globalAlpha = 0.22;
-    ctx.beginPath();
-    ctx.arc(x, y, baseRadius + 8 + Math.sin(state.waveTime * 1.8) * 2, 0, Math.PI * 2);
-    ctx.strokeStyle = colorById(current.color).base;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawFloaters() {
-    for (const bubble of state.floaters) {
-      ctx.save();
-      ctx.globalAlpha = clamp(bubble.life, 0, 1);
-      if (bubble.mote) {
-        ctx.fillStyle = colorById(bubble.color).base;
-        ctx.beginPath();
-        ctx.arc(bubble.x, bubble.y, bubble.radius, 0, Math.PI * 2);
-        ctx.fill();
+  function refreshDock() {
+    for (const id of ["swap", "pearl"]) {
+      const g = $(id).querySelector("canvas").getContext("2d");
+      g.clearRect(0, 0, 180, 180);
+      circle(g, 90, 90, 81, "#031f58ad", "#8cedff9c", 4);
+      if (id === "swap") {
+        bubble(g, 90, 90, 66, board.next);
+        $("swap").setAttribute("aria-label", "Swap with " + palette[board.next][0]);
       } else {
-        drawBubble(bubble.x, bubble.y, bubble.radius, bubble.color);
+        const ready = board.current === PEARL || board.next === PEARL;
+        const max = board.config.charge;
+        for (let i = 0; i < max; i++) {
+          const start = (i * tau) / max - Math.PI / 2;
+          g.beginPath();
+          g.arc(90, 90, 78, start + 0.04, start + tau / max - 0.04);
+          g.lineWidth = 13;
+          g.strokeStyle = ready || i < board.charge ? "#fff48c" : "#71cfff88";
+          g.stroke();
+        }
+        bubble(g, 90, 90, 53, PEARL);
+        $("pearl").setAttribute(
+          "aria-label",
+          ready ? "Pearl ready" : "Pearl charge " + board.charge + " of " + max
+        );
       }
+    }
+  }
+  function hud() {
+    $("level").textContent = board.level;
+    $("score").textContent = format(board.score);
+    $("score").classList.toggle("long", board.score >= 100000);
+    $("combo").textContent = "×" + board.multiplier;
+    $("combo").classList.toggle("hot", board.multiplier > 1);
+    const tide = $("tide");
+    tide.replaceChildren();
+    for (let i = 0; i < board.config.limit; i++) {
+      const pip = document.createElement("i");
+      if (i < board.misses) pip.className = "filled";
+      tide.append(pip);
+    }
+    tide.setAttribute("aria-valuemax", board.config.limit);
+    tide.setAttribute("aria-valuenow", board.misses);
+    $("pressure").classList.toggle("warning", board.misses + 1 >= board.config.limit || board.deepIn <= 2);
+    $("tideLabel").textContent =
+      board.deepIn <= 2 ? "Deep in " + board.deepIn : board.tideRows > 1 ? "Tide +2" : "Tide";
+    refreshDock();
+  }
+  function notice(text, seconds = 1.4) {
+    $("notice").textContent = text;
+    noticeTime = seconds;
+  }
+  function start(next = false) {
+    if (next) {
+      board.level++;
+      board.startLevel();
+    } else {
+      board = new Board(canvas.clientWidth / canvas.clientHeight < 1 ? 9 : 15);
+    }
+    aim = -Math.PI / 2;
+    flight = null;
+    effects = [];
+    rise = kick = endDelay = 0;
+    notice("");
+    if (board.config.upsideDown) notice("Topsy-turvy\nShoot down this round", 2.4);
+    if (board.config.mirror) notice("Mirror lake\nAim left to shoot right", 2.4);
+    if (board.level === 10) notice("Topsy-turvy warmup\nA gentler tide", 2);
+    resize();
+    hud();
+  }
+
+  function drawField() {
+    const { cols, grid } = board;
+    const width = cols * 2;
+    const risk = grid[9].some((x) => x !== null);
+    const border = ctx.createLinearGradient(0, 0, 0, LINE);
+    border.addColorStop(0, "#023c7c75");
+    border.addColorStop(0.85, "#012a6a55");
+    border.addColorStop(1, "#00245e16");
+    ctx.beginPath();
+    ctx.roundRect(-0.2, -0.18, width + 0.4, LINE + 0.18, [0.9, 0.9, 0.28, 0.28]);
+    ctx.fillStyle = border;
+    ctx.fill();
+    ctx.save();
+    ctx.lineWidth = 0.075;
+    ctx.strokeStyle = "#adf8ff99";
+    ctx.beginPath();
+    ctx.moveTo(-0.2, LINE);
+    ctx.arcTo(-0.2, -0.18, width, -0.18, 0.92);
+    ctx.arcTo(width + 0.2, -0.18, width + 0.2, LINE, 0.92);
+    ctx.lineTo(width + 0.2, LINE);
+    ctx.stroke();
+    ctx.strokeStyle = risk ? "#ff8c77" : "#a8f4ff9e";
+    ctx.setLineDash([0.3, 0.28]);
+    ctx.beginPath();
+    ctx.moveTo(0, LINE);
+    ctx.lineTo(width, LINE);
+    ctx.stroke();
+    for (const side of [0, width]) {
+      ctx.save();
+      ctx.translate(side, LINE);
+      if (side) ctx.scale(-1, 1);
+      ctx.beginPath();
+      ctx.moveTo(-0.39, -0.27);
+      ctx.lineTo(0.18, 0);
+      ctx.lineTo(-0.39, 0.27);
+      ctx.fillStyle = risk ? "#ff7966" : "#b5fbff";
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+    const dy = -STEP * rise;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-0.1, -0.12, width + 0.2, LINE + 2);
+    ctx.clip();
+    grid.forEach((row, r) =>
+      row.forEach((color, c) => {
+        if (color === null) return;
+        const { x, y } = board.center(r, c);
+        bubble(ctx, x, y + dy, 0.997, color);
+      })
+    );
+    ctx.restore();
+  }
+
+  function along(path, d) {
+    let i = 1;
+    while (path[i + 1] && path[i].distance < d) i++;
+    const a = path[i - 1],
+      b = path[i];
+    const t = clamp((d - a.distance) / (b.distance - a.distance), 0, 1);
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+  }
+  function drawGuide() {
+    guide ??= board.trace(aim);
+    const { path, distance, spot, pops } = guide;
+    const color = palette[board.current];
+    for (let d = 2.3; d < distance - 1.15; d += 0.74) {
+      const p = along(path, d);
+      if (Math.hypot(p.x - spot.x, p.y - spot.y) < 1.27) continue;
+      circle(ctx, p.x, p.y, 0.132, "#ffffffec");
+    }
+    for (const p of path.slice(1, -1)) {
+      circle(ctx, p.x, p.y, 0.44, "#ffffff40");
+      circle(ctx, p.x, p.y, 0.23, color[1], "white", 0.075);
+    }
+    circle(ctx, spot.x, spot.y, 0.94, color[2] + "59", pops.length ? "#fff" : "#ffffffbc", 0.075);
+    if (pops.length) {
+      ctx.save();
+      ctx.globalAlpha = 0.68;
+      for (const p of pops) circle(ctx, p.x, p.y, 0.97, null, "#ffffec", 0.063);
       ctx.restore();
     }
   }
 
-  function drawParticles() {
+  function drawLauncher() {
+    const { x, y } = board.origin;
+    const k = view.size / view.scale;
     ctx.save();
-    for (const particle of state.particles) {
-      ctx.globalAlpha = clamp(particle.life, 0, 1);
-      ctx.fillStyle = particle.color;
-      ctx.beginPath();
-      ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
-      ctx.fill();
+    ctx.translate(x, y);
+    ctx.scale(k, k);
+    if (shell.naturalWidth) ctx.drawImage(shell, -2.62, -1.62 + kick * 0.22, 5.24, 3.38);
+    if (!flight) {
+      circle(ctx, 0, 0.02, 1.26, "#2e1059aa", "#fff5d5", 0.065);
+      bubble(ctx, 0, 0, 1.2, board.current);
     }
     ctx.restore();
   }
 
-  function drawBubble(x, y, radius, colorId, simple = false) {
-    const color = colorById(colorId);
+  function sparks(p, color, n) {
+    if (reduced.matches) return;
+    for (let i = 0; i < n; i++) {
+      const angle = (tau * i) / n + Math.random() * 0.5;
+      const speed = 3 + Math.random() * 6;
+      effects.push({
+        ...p,
+        kind: "spark",
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        color: i % 2 ? "#ffffff" : palette[color][1],
+        life: 0.25 + Math.random() * 0.28,
+        age: 0
+      });
+    }
+  }
+  function impact(shot) {
+    const { drops, points, rows, earned, bonus: extra } = board.resolve(shot);
+    guide = flight = null;
+    for (const p of shot.pops) {
+      sparks(p, p.color, 8);
+      if (!reduced.matches) effects.push({ ...p, kind: "ring", age: 0, life: 0.27 });
+    }
+    if (!reduced.matches) {
+      for (const p of drops)
+        effects.push({ ...p, kind: "drop", vx: Math.random() * 6 - 3, vy: -2, age: 0, life: 0.76 });
+    }
+    if (points) {
+      const pitch = 420 + board.multiplier * 60;
+      for (let i = 0; i < Math.min(shot.pops.length, 6); i++)
+        tone(pitch * 1.12 ** i, pitch * 1.65 ** (1 + i / 6), i * 0.032, 0.135);
+      if (drops.length) tone(1020, 220, 0.12, 0.32);
+      const note = [
+        shot.bank && "Bank!",
+        drops.length && drops.length + " dropped",
+        "+" + format(points)
+      ].filter(Boolean);
+      effects.push({
+        x: clamp(shot.spot.x, 5, board.cols * 2 - 5),
+        y: Math.max(3, shot.spot.y + 1),
+        text: note.join("  "),
+        kind: "label",
+        age: 0,
+        life: 0.86
+      });
+    } else tone(230, 110);
+    if (rows) {
+      rise = reduced.matches ? 0 : rows;
+      tone(280, 90, 0, 0.5);
+      notice(rows === 1 ? "Tide rising!" : "Double tide!");
+    } else if (earned) {
+      notice("Pearl ready!");
+      tone(660, 1320, 0.23, 0.26);
+    }
+    if (board.over || board.cleared) {
+      endDelay = reduced.matches ? 0.15 : 0.85;
+      bonus = extra;
+      const melody = board.over ? [330, 247, 165] : [523, 659, 784, 1047];
+      melody.forEach((f, i) => tone(f, f, 0.19 + i * 0.1, 0.33));
+    }
+    hud();
+  }
+
+  function drawEffects() {
     ctx.save();
-
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    const gradient = ctx.createRadialGradient(
-      x - radius * 0.38,
-      y - radius * 0.42,
-      radius * 0.08,
-      x + radius * 0.2,
-      y + radius * 0.28,
-      radius * 1.1
-    );
-    gradient.addColorStop(0, color.light);
-    gradient.addColorStop(0.22, color.base);
-    gradient.addColorStop(1, color.dark);
-    ctx.fillStyle = gradient;
-    ctx.fill();
-
-    if (!simple) {
-      ctx.globalAlpha = 0.34;
-      ctx.beginPath();
-      ctx.arc(x + radius * 0.26, y + radius * 0.28, radius * 0.72, 0.1, Math.PI * 0.95);
-      ctx.strokeStyle = "rgba(0,0,0,0.36)";
-      ctx.lineWidth = Math.max(1.4, radius * 0.09);
-      ctx.stroke();
-
-      ctx.globalAlpha = 0.9;
-      ctx.beginPath();
-      ctx.ellipse(x - radius * 0.34, y - radius * 0.38, radius * 0.27, radius * 0.16, -0.65, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(255,255,255,0.78)";
-      ctx.fill();
+    for (const p of effects) {
+      const t = p.age,
+        remaining = 1 - t / p.life;
+      ctx.globalAlpha = Math.min(1, remaining * 2);
+      if (p.kind === "label") {
+        ctx.save();
+        ctx.translate(p.x, p.y - (reduced.matches ? 0 : 1.85 * t));
+        if (board.config.upsideDown) ctx.rotate(Math.PI);
+        ctx.font = "1000 1.03px Nunito, sans-serif";
+        ctx.lineWidth = 0.22;
+        ctx.lineJoin = "round";
+        ctx.textAlign = "center";
+        ctx.strokeStyle = "#062357";
+        ctx.strokeText(p.text, 0, 0, 10);
+        ctx.fillStyle = "#fff185";
+        ctx.fillText(p.text, 0, 0, 10);
+        ctx.restore();
+      } else if (p.kind === "ring") {
+        circle(ctx, p.x, p.y, 1.55 - remaining * 0.87, null, palette[p.color][1], 0.13 * remaining);
+      } else {
+        const x = p.x + p.vx * t,
+          y = p.y + p.vy * t + (p.kind === "drop" ? 33 : 11) * t * t;
+        if (p.kind === "drop") bubble(ctx, x, y, 0.96, p.color);
+        else circle(ctx, x, y, 0.16 * remaining, p.color);
+      }
     }
-
-    if (colorId === "pearl") {
-      ctx.globalAlpha = 0.78;
-      ctx.strokeStyle = "rgba(111, 150, 184, 0.6)";
-      ctx.lineWidth = Math.max(1.2, radius * 0.08);
-      ctx.beginPath();
-      ctx.arc(x, y, radius * 0.82, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
     ctx.restore();
   }
-
-  function drawVeil(text) {
-    ctx.save();
-    ctx.fillStyle = "rgba(255,255,255,0.18)";
-    ctx.fillRect(0, 0, state.width, state.height);
-    if (text) {
-      ctx.fillStyle = "rgba(38,48,66,0.7)";
-      ctx.font = "700 34px Inter, system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(text, state.width / 2, state.height / 2);
+  function render() {
+    const { dpr, scale, top, left, w, h } = view;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingQuality = "high";
+    ctx.clearRect(0, 0, w, h);
+    if (board.config.upsideDown) {
+      ctx.translate(w, h);
+      ctx.rotate(Math.PI);
     }
-    ctx.restore();
+    ctx.translate(left, top);
+    ctx.scale(scale, scale);
+    drawField();
+    if (!flight && !endDelay && !rise && !board.over && !board.cleared) drawGuide();
+    drawLauncher();
+    if (flight) {
+      const { path, d } = flight;
+      for (let i = 3; i > 0; i--) {
+        const p = along(path, d - i * 0.33);
+        circle(ctx, p.x, p.y, 1 - i * 0.15, palette[board.current][1] + "60");
+      }
+      const p = along(path, d);
+      bubble(ctx, p.x, p.y, 1, board.current);
+    }
+    drawEffects();
   }
 
-  function roundedRect(x, y, width, height, radius) {
-    const r = Math.min(radius, width / 2, height / 2);
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + width, y, x + width, y + height, r);
-    ctx.arcTo(x + width, y + height, x, y + height, r);
-    ctx.arcTo(x, y + height, x, y, r);
-    ctx.arcTo(x, y, x + width, y, r);
-    ctx.closePath();
+  function ready() {
+    return !panel && !flight && !endDelay && !rise && !board.over && !board.cleared;
   }
 
-  function loop(time) {
-    const dt = Math.min(0.033, (time - state.lastTime) / 1000 || 0);
-    state.lastTime = time;
-    update(dt);
-    render();
+  function setAim(angle) {
+    aim = clamp(angle, -Math.PI + MARGIN, -MARGIN);
+    guide = null;
+    dirty = true;
+  }
+
+  function fire() {
+    if (!ready()) return;
+    unlockAudio();
+    flight = { ...(guide ?? board.trace(aim)), d: 0, segment: 1 };
+    kick = reduced.matches ? 0 : 1;
+    tone(210, 590);
+  }
+
+  function swap() {
+    if (!ready()) return;
+    unlockAudio();
+    board.swap();
+    guide = null;
+    dirty = true;
+    refreshDock();
+    tone(340, 620);
+    if (!reduced.matches)
+      $("swap")
+        .querySelector("svg")
+        .animate([{ transform: "rotate(0)" }, { transform: "rotate(180deg)" }], { duration: 210 });
+  }
+
+  function point(event) {
+    const rect = canvas.getBoundingClientRect();
+    let x = event.clientX - rect.left,
+      y = event.clientY - rect.top;
+    if (board.config.upsideDown) {
+      x = view.w - x;
+      y = view.h - y;
+    }
+    x -= view.w / 2;
+    y -= view.top + board.origin.y * view.scale;
+    const valid =
+      y < -view.size * 0.55 &&
+      event.clientX >= rect.left &&
+      event.clientX <= rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom;
+    if (valid) setAim(Math.atan2(y, board.config.mirror ? -x : x));
+    return valid;
+  }
+  canvas.addEventListener("pointerdown", (event) => {
+    if (!ready() || !event.isPrimary || event.button !== 0) return;
+    unlockAudio();
+    canvas.focus({ preventScroll: true });
+    canvas.setPointerCapture(event.pointerId);
+    pointer = event.pointerId;
+    point(event);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (ready() && (event.pointerId === pointer || (pointer === null && event.pointerType === "mouse")))
+      point(event);
+  });
+  canvas.addEventListener("pointerup", (event) => {
+    if (event.pointerId !== pointer) return;
+    pointer = null;
+    if (ready() && point(event)) fire();
+  });
+  canvas.addEventListener("lostpointercapture", (event) => {
+    if (pointer === event.pointerId) pointer = null;
+  });
+  canvas.addEventListener("pointercancel", () => {
+    pointer = null;
+  });
+  window.addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || panel) return;
+    if (event.code === "KeyP" || event.code === "Escape") {
+      event.preventDefault();
+      if (!event.repeat) openPanel("pause");
+      return;
+    }
+    if (event.code === "Space" && event.target.closest("button")) return;
+    if (!["ArrowLeft", "ArrowRight", "KeyS", "Space"].includes(event.code)) return;
+    event.preventDefault();
+    if (event.repeat || !ready()) return;
+    if (event.code === "KeyS") swap();
+    else if (event.code === "Space") fire();
+    else {
+      keys.add(event.code);
+      if (event.shiftKey) keys.add("Shift");
+      adjustAim(0.012);
+    }
+  });
+  window.addEventListener("keyup", (event) => {
+    keys.delete(event.code);
+    if (!event.shiftKey) keys.delete("Shift");
+  });
+  function adjustAim(dt) {
+    const direction = Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"));
+    if (!direction) return;
+    const flip = board.config.upsideDown !== board.config.mirror;
+    setAim(aim + direction * (flip ? -1 : 1) * dt * (keys.has("Shift") ? 0.21 : 1.7));
+  }
+
+  function update(dt) {
+    if (effects.length || flight || rise || endDelay) dirty = true;
+    if (noticeTime > 0 && (noticeTime -= dt) <= 0) notice("");
+    kick = Math.max(0, kick - dt * 6);
+    rise = Math.max(0, rise - dt * 4);
+    if (effects.length) effects = effects.filter((p) => (p.age += dt) < p.life);
+    if (endDelay > 0 && (endDelay -= dt) <= 0) {
+      endDelay = 0;
+      openPanel(board.over ? "over" : "clear");
+    }
+    if (ready()) adjustAim(dt);
+    if (!flight) return;
+    flight.d += dt * Math.max(44, flight.distance / 0.67);
+    while (flight.segment < flight.path.length - 1 && flight.d >= flight.path[flight.segment].distance) {
+      sparks(flight.path[flight.segment++], board.current, 6);
+      tone(650, 980, 0, 0.085);
+    }
+    if (flight.d >= flight.distance) impact(flight);
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (!panel) update(dt);
+    if (dirty) {
+      render();
+      dirty = false;
+    }
     requestAnimationFrame(loop);
   }
 
-  canvas.addEventListener("pointermove", handlePointerMove);
-  canvas.addEventListener("pointerdown", handlePointerDown);
-
-  pauseButton.addEventListener("click", () => {
-    if (state.ended) return;
-    state.paused = !state.paused;
-    pauseButton.textContent = state.paused ? "Resume" : "Pause";
-    if (state.paused) {
-      showMessage("Paused", "rest easy", 999999);
-    } else {
-      messageEl.classList.remove("is-visible");
-      state.messageTimer = 0;
+  function openPanel(kind) {
+    if (panel || endDelay > 0) return;
+    panel = kind;
+    keys.clear();
+    pointer = null;
+    const final = kind === "over" || kind === "clear";
+    const scores = kind === "over" || kind === "scores";
+    const names = {
+      over: "Game over",
+      clear: "Level " + board.level + " clear!",
+      pause: "Paused",
+      help: "How to play",
+      scores: "High scores"
+    };
+    $("title").textContent = names[kind];
+    $("summary").textContent = "";
+    $("close").hidden = final;
+    $("stars").hidden = kind !== "clear";
+    $("rules").hidden = kind !== "help";
+    $("tideRule").textContent =
+      "Each miss fills a tide bubble. A full meter adds " +
+      (board.tideRows === 1 ? "one row" : "two rows") +
+      ". Keep the bubbles above the dashed line." +
+      (board.config.undertow ? " A deep tide adds a row every " + board.config.undertow + " shots." : "");
+    $("leaderboard").hidden = !scores;
+    $("scoreForm").hidden = kind !== "over" || !board.score || location.protocol === "file:";
+    $("saveScore").disabled = false;
+    $("scoreStatus").textContent = "";
+    if (kind === "clear") {
+      const stars = Math.max(1, 3 - board.tides);
+      $("stars").replaceChildren();
+      $("stars").setAttribute("aria-label", stars + " out of 3 stars");
+      for (let i = 0; i < 3; i++) {
+        const star = document.createElement("span");
+        star.textContent = "★";
+        if (i < stars) star.className = "earned";
+        $("stars").append(star);
+      }
+      const tides = board.tides === 1 ? "1 tide" : board.tides + " tides";
+      $("summary").textContent =
+        board.moves + " shots · " + tides + "\n+" + format(bonus) + " bonus · Score " + format(board.score);
+    } else if (kind === "pause" || kind === "over") {
+      $("summary").textContent =
+        "Level " +
+        board.level +
+        " · " +
+        format(board.score) +
+        " points\n" +
+        board.shots +
+        " shots · Best streak " +
+        board.bestStreak;
     }
-    updateHud();
-  });
+    $("primary").textContent = kind === "over" ? "Play again" : kind === "clear" ? "Next level" : "Resume";
+    $("restart").hidden = kind !== "pause";
+    if (scores) loadHighscores();
+    dialog.showModal();
+    dialog.scrollTop = 0;
+    $("primary").focus({ preventScroll: true });
+  }
+  function closePanel() {
+    panel = null;
+    dialog.close();
+    canvas.focus({ preventScroll: true });
+  }
 
-  restartButton.addEventListener("click", resetGame);
-  toggleScoresEl.addEventListener("click", () => {
-    if (!state.ended) return;
-    leaderboardEl.dataset.touched = "true";
-    leaderboardEl.classList.toggle("is-open");
-    syncScoresPanel();
+  async function loadHighscores() {
+    const list = $("highscores"),
+      run = board;
+    list.textContent = "Loading scores…";
+    try {
+      if (location.protocol === "file:") throw new Error();
+      const response = await fetch("/api/highscores?limit=5");
+      if (!response.ok) throw new Error();
+      const { scores } = await response.json();
+      if (run !== board) return;
+      list.textContent = scores.length ? "" : "No scores yet";
+      scores.forEach(({ name, score, level }, i) => {
+        const row = document.createElement("li");
+        const rank = document.createElement("em"),
+          player = document.createElement("strong"),
+          detail = document.createElement("small");
+        rank.textContent = i + 1;
+        player.textContent = name;
+        detail.textContent = "L" + level;
+        row.append(rank, player, detail, format(score));
+        list.append(row);
+      });
+    } catch {
+      if (board === run) list.textContent = "Shared scores are offline.";
+    }
+  }
+  $("scoreForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const run = board;
+    const save = $("saveScore"),
+      status = $("scoreStatus");
+    if (save.disabled || !run.over || !run.score) return;
+    save.disabled = true;
+    const name = $("playerName").value.trim() || "Anonymous";
+    status.textContent = "Saving…";
+    try {
+      const result = await fetch("/api/highscores", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          score: run.score,
+          level: run.level,
+          clears: run.level - 1,
+          shots: run.shots
+        })
+      });
+      if (!result.ok) throw new Error();
+      const saved = await result.json();
+      if (board !== run) return;
+      write("bugglePlayerName", saved.name);
+      $("playerName").value = saved.name;
+      $("scoreForm").hidden = true;
+      status.textContent = "Score saved!";
+      loadHighscores();
+    } catch {
+      if (board !== run) return;
+      status.textContent = "Couldn’t save. Try again.";
+      save.disabled = false;
+    }
   });
-  refreshScoresEl.addEventListener("click", loadHighscores);
-  scoreFormEl.addEventListener("submit", submitScore);
-  window.addEventListener("resize", () => {
-    resize();
-    syncScoresPanel();
+  $("pause").onclick = () => openPanel("pause");
+  $("scores").onclick = () => openPanel("scores");
+  $("help").onclick = $("pearl").onclick = () => openPanel("help");
+  $("symbols").onchange = () => {
+    dirty = true;
+    write("bubbleShapes", $("symbols").checked ? "on" : "off");
+    refreshDock();
+  };
+  $("swap").onclick = () => {
+    swap();
+    canvas.focus({ preventScroll: true });
+  };
+  $("sound").onclick = () => {
+    sound = !sound;
+    write("bubbleSound", sound ? "on" : "off");
+    $("sound").setAttribute("aria-pressed", sound);
+    unlockAudio();
+    tone(460, 740);
+    canvas.focus({ preventScroll: true });
+  };
+  $("close").onclick = closePanel;
+  $("primary").onclick = () => {
+    if (panel === "clear" || panel === "over") start(panel === "clear");
+    closePanel();
+  };
+  $("restart").onclick = () => {
+    start();
+    closePanel();
+  };
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    if (!$("close").hidden) closePanel();
   });
-
-  playerNameEl.value = storedPlayerName();
-  renderHighscores([]);
-  syncScoresPanel();
-  resize();
-  updateAim(state.pointer.x, state.pointer.y);
-  loadHighscores();
+  dialog.addEventListener("keydown", (event) => {
+    if (panel === "pause" && event.code === "KeyP" && !event.repeat) {
+      event.stopPropagation();
+      closePanel();
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && (board.shots || flight)) openPanel("pause");
+  });
+  window.addEventListener("blur", () => {
+    keys.clear();
+    pointer = null;
+  });
+  start();
+  new ResizeObserver(resize).observe(canvas);
   requestAnimationFrame(loop);
 })();
