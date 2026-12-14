@@ -6,14 +6,16 @@
     <meta name="theme-color" content="#034680" />
     <title>Bubble Popper</title>
     <link rel="icon" href="assets/shell.webp" />
-    <link rel="stylesheet" href="styles.css?v=11" />
+    <link rel="stylesheet" href="styles.css?v=12" />
   </head>
   <body>
     <main>
       <header>
         <h1><img src="assets/logo.webp" alt="Bubble Popper" /></h1>
         <section class="hud" aria-label="Game status">
-          <div class="stat"><span id="levelLabel">Level</span><strong id="level">1</strong></div>
+          <button class="stat" id="levelMenu" title="Dive map" aria-haspopup="dialog">
+            <span id="levelLabel">Level</span><strong id="level">1</strong>
+          </button>
           <div class="stat"><span>Score</span><strong id="score">0</strong></div>
           <div class="stat"><span>Combo</span><strong id="combo">×1</strong></div>
           <div class="stat" id="pressure">
@@ -99,6 +101,19 @@
           </button>
         </div>
         <div role="status" id="notice"></div>
+        <button id="world" aria-haspopup="dialog" title="Open dive map">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17" />
+          </svg>
+          <span><small id="worldLabel">Dive map</small><strong id="worldName">Coral Reef</strong></span>
+        </button>
       </section>
     </main>
     <dialog aria-labelledby="title">
@@ -107,6 +122,12 @@
       <div id="stars" hidden></div>
       <p id="summary"></p>
       <p id="achievement" hidden></p>
+      <section id="mapView" hidden>
+        <p>Pick a level to practice. Your Classic run stays paused.</p>
+        <div id="worldList"></div>
+        <p class="caption" id="starCount"></p>
+      </section>
+      <div id="destination" hidden></div>
       <section id="challenge" hidden>
         <div class="calendar-date" id="dayDate"></div>
         <p>Clear the board in <b>30 shots</b>. Each unused shot earns <b>100 extra points</b>.</p>
@@ -145,6 +166,11 @@
         </p>
         <p id="tideRule"></p>
         <p>
+          <b>Explore Classic.</b> Tap the level number to open the dive map. Match marked bubbles by color to
+          trigger a chain reaction.
+        </p>
+        <div id="legend"></div>
+        <p>
           <b>Earn three stars</b> by clearing a level before the first tide. Each tide costs a star, down to
           one.
         </p>
@@ -165,6 +191,7 @@
       <p id="scoreStatus" role="status"></p>
       <div class="choices">
         <button id="primary"></button>
+        <button id="openMap" hidden>Dive map</button>
         <button id="restart">Restart run</button>
         <button id="classic" hidden>Back to classic</button>
       </div>
@@ -174,8 +201,8 @@
         <button id="archive" hidden>View earlier scores</button>
       </section>
     </dialog>
-    <script src="engine.js?v=11"></script>
-    <script src="records.js?v=11"></script>
-    <script src="game.js?v=11"></script>
+    <script src="engine.js?v=12"></script>
+    <script src="records.js?v=12"></script>
+    <script src="game.js?v=12"></script>
   </body>
 </html>

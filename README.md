@@ -20,6 +20,20 @@ Misses fill the tide meter. When it fills, a new row pushes the board toward the
 
 Classic runs start with nine columns on narrow screens and fifteen on wide screens. Rotating or resizing preserves the current puzzle. Restart from the pause menu to play the same opening on the same board size. Board generation and the shot queue are deterministic for the same sequence of moves.
 
+## Dive map
+
+Tap the level number, choose **Dive map** from the pause menu or open `/?map`. Practice any of the first 25 levels while your Classic run stays paused. **Back to Classic** restores that run in the same tab. Practice starts each level with a fresh score and leaves records and rankings unchanged.
+
+| Classic levels | World | Tactic |
+| --- | --- | --- |
+| 1–5 | Coral Reef | From level 3, match a burst by color to pop its neighbors. |
+| 6–10 | Sunken Ruins | Cut the connections above rocks to drop them. |
+| 11–15 | Jellyfish Gardens | Match a bolt to sweep its row. A burst can set off a bolt of another color. |
+| 16–20 | Glacial Deep | Pop beside ice or sweep through it to thaw the bubble. Match its color on a later shot. |
+| 21 onward | The Abyss | Combine bursts and bolts to cut away supports and thaw ice. |
+
+The aiming guide outlines bubbles that will pop in white and bubbles that will thaw in dashed cyan. Rocks resist both attacks. Classic continues beyond level 25. The map stores your best Classic star rating for each of the first 25 levels on this browser, for a total of 75 stars.
+
 ## Daily challenge
 
 Select the gold calendar or open `/?daily`. Your Classic run pauses while you play. The daily puzzle resets at midnight UTC. Everyone gets the same 11-column board, launch position and seeded sequence of colors. Swaps, earned pearls and eliminated colors can change the bubbles you see.

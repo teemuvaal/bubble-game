@@ -5,6 +5,8 @@ const BubbleGame = (() => {
   const DANGER = 10;
   const LINE = (DANGER - 1) * STEP + 2.35;
   const PEARL = 6;
+  const ROCK = 7;
+  const worldIndex = (level) => Math.min(4, Math.floor((level - 1) / 5));
   const MARGIN = 0.26;
   const DAILY_COLS = 11;
   const DAILY_Y = 23.5;
@@ -22,7 +24,7 @@ const BubbleGame = (() => {
       rows: warmup ? 5 : Math.min(8, 6 + Math.floor(pressure / 3)),
       colors: level < 4 || warmup ? 5 : 6,
       limit: warmup ? 7 : Math.max(level >= 20 ? 3 : 4, 8 - Math.floor(pressure / 3)),
-      carry: warmup ? 0 : clamp(Math.floor((pressure - 3) / 5), 0, 2),
+      carry: warmup ? 0 : clamp(Math.floor((pressure - 3) / 5), 0, level >= 20 ? 1 : 2),
       swell: pressure < 5 || warmup ? 0 : Math.max(3, 7 - Math.floor(pressure / 4)),
       undertow: level < 20 ? 0 : Math.max(5, 10 - Math.floor((level - 20) / 3)),
       charge: warmup ? 6 : Math.max(6, 8 - Math.floor(pressure / 5)),
@@ -84,6 +86,8 @@ const BubbleGame = (() => {
         }
       }
       while (this.grid.length <= DANGER) this.grid.push(this.makeRow(this.grid.length, [null]));
+      this.specials = this.grid.map((row) => row.map(() => null));
+      if (!this.day && this.level >= 3) this.placeSpecials();
       this.current = introductory ? 4 : this.pick();
       this.next = introductory ? 2 : this.pick(this.current);
       if (this.day) {
@@ -98,6 +102,71 @@ const BubbleGame = (() => {
       }
       if (savedPearl) this.next = PEARL;
       this.awardPearl();
+    }
+
+    // Keep obstacles off the ceiling so removing supports can always drop them.
+    // Nearest occupied slots maintain the pattern on both board widths.
+    placeSpecials() {
+      const world = worldIndex(this.level);
+      const bottom = this.config.rows - 1;
+      const candidates = this.cells().filter((cell) => cell.r > 0);
+      const place = (kind, row, fraction) => {
+        const distance = (cell) => Math.abs(cell.r - row) * 3 + Math.abs(cell.x - this.cols * 2 * fraction);
+        candidates.sort((a, b) => distance(a) - distance(b));
+        const cell = candidates.shift();
+        if (!cell) return;
+        const { r, c } = cell;
+        if (kind === "rock") this.grid[r][c] = ROCK;
+        else this.specials[r][c] = kind;
+        return cell;
+      };
+      const left = this.level % 2 ? 0.3 : 0.7;
+      place("burst", bottom - 1, left);
+      if (world === 1 || world === 4) {
+        place("rock", bottom - 2, 1 - left);
+        place("rock", bottom, 0.5);
+        if (this.cols > 9) place("rock", 2, left);
+      }
+      if (world >= 2) {
+        const bolt = place("bolt", bottom - 2, world === 4 ? 0.5 : 1 - left);
+        // A burst just below the bolt gives a second way to sweep the row.
+        if (world === 4 || this.level % 3 === 0) {
+          place("burst", bolt.r + 1, bolt.x / (this.cols * 2));
+        }
+      }
+      if (world >= 3) {
+        place("ice", bottom, 1 - left);
+        place("ice", 2, 0.5);
+        if (this.cols > 9) place("ice", bottom - 2, left);
+      }
+    }
+
+    // Expand a successful match without changing the board. The guide, effects
+    // and replay all consume this same plan, even when two specials overlap.
+    expandMatch(pops) {
+      const thaw = new Map(),
+        triggers = [];
+      const seen = new Set(pops.map((p) => p.r * this.cols + p.c));
+      const affect = (r, c, blast) => {
+        const color = this.grid[r][c];
+        const key = r * this.cols + c;
+        if (color === null || color === ROCK || seen.has(key)) return;
+        if (this.specials[r][c] === "ice") {
+          thaw.set(key, { r, c, color, ...this.center(r, c) });
+        } else if (blast) {
+          seen.add(key);
+          pops.push({ r, c, color, ...this.center(r, c) });
+        }
+      };
+      // Appending to the work list lets further bursts and bolts chain once each.
+      for (const cell of pops) {
+        const { r, c } = cell;
+        const kind = this.specials[r][c];
+        if (kind) triggers.push({ ...cell, kind });
+        for (const [i, j] of this.neighbors(r, c)) affect(i, j, kind === "burst");
+        if (kind === "bolt") this.grid[r].forEach((_, j) => affect(r, j, true));
+      }
+      return { triggers, thaw: [...thaw.values()] };
     }
 
     inFormation(r, c) {
@@ -174,7 +243,7 @@ const BubbleGame = (() => {
       while (todo.length) {
         const [r, c] = todo.pop();
         const key = r * this.cols + c;
-        if (seen.has(key) || !accept(this.grid[r][c])) continue;
+        if (seen.has(key) || !accept(this.grid[r][c], r, c)) continue;
         seen.add(key);
         result.push({ r, c, color: this.grid[r][c], ...this.center(r, c) });
         todo.push(...this.neighbors(r, c));
@@ -187,6 +256,7 @@ const BubbleGame = (() => {
       const face = new Set();
       const active = new Set();
       for (const { r, c, color } of this.cells()) {
+        if (color === ROCK) continue;
         active.add(color);
         if (this.neighbors(r, c).some(([i, j]) => i >= r && this.grid[i][j] === null)) face.add(color);
       }
@@ -266,8 +336,11 @@ const BubbleGame = (() => {
       let group = [],
         color = this.current;
       for (const id of colors) {
-        if (id === null) continue;
-        const matches = this.connected(this.neighbors(r, c), (value) => value === id);
+        if (id === null || id === ROCK) continue;
+        const matches = this.connected(
+          this.neighbors(r, c),
+          (value, i, j) => value === id && this.specials[i][j] !== "ice"
+        );
         if (matches.length > group.length) {
           group = matches;
           color = id;
@@ -275,9 +348,10 @@ const BubbleGame = (() => {
       }
       // A pearl can also finish a lone bubble or burst by itself at the ceiling.
       const pops = pearl || group.length >= 2 ? [...group, { ...spot, color }] : [];
+      const { triggers, thaw } = this.expandMatch(pops);
       const input = [code, Number(this.swapped)];
       if (!this.day) input.push(Math.round(this.origin.y * 1000));
-      return { path, distance, spot, pops, bank: path.length > 2, pearl, input };
+      return { path, distance, spot, pops, bank: path.length > 2, pearl, input, triggers, thaw };
     }
 
     get tideRows() {
@@ -290,11 +364,19 @@ const BubbleGame = (() => {
     }
 
     rise(rows) {
-      const palette = [...new Set(this.cells().map((cell) => cell.color))];
+      const palette = [
+        ...new Set(
+          this.cells()
+            .map((cell) => cell.color)
+            .filter((color) => color !== ROCK)
+        )
+      ];
       for (let i = 0; i < rows; i++) {
         // Changing the origin parity preserves all existing x positions and links.
         this.offset ^= 1;
         this.grid.unshift(this.makeRow(0, palette));
+        this.specials.unshift(this.grid[0].map(() => null));
+        this.specials.pop();
         if (this.grid.pop().some((color) => color !== null)) this.over = true;
       }
       this.tides++;
@@ -304,7 +386,7 @@ const BubbleGame = (() => {
       return clamp(this.streak, 1, 5);
     }
 
-    resolve({ spot, pops, bank, pearl, input }) {
+    resolve({ spot, pops, bank, pearl, input, thaw }) {
       const { r, c } = spot;
       this.history.push(input);
       this.swapped = false;
@@ -318,12 +400,13 @@ const BubbleGame = (() => {
         earned = false,
         bonus = 0;
       if (pops.length) {
-        for (const cell of pops) this.grid[cell.r][cell.c] = null;
+        for (const cell of thaw) this.specials[cell.r][cell.c] = null;
+        for (const cell of pops) this.grid[cell.r][cell.c] = this.specials[cell.r][cell.c] = null;
         const top = this.grid[0].map((_, j) => [0, j]);
         const attached = this.connected(top, (value) => value !== null);
         const keys = new Set(attached.map((cell) => cell.r * this.cols + cell.c));
         drops = this.cells().filter((cell) => !keys.has(cell.r * this.cols + cell.c));
-        for (const cell of drops) this.grid[cell.r][cell.c] = null;
+        for (const cell of drops) this.grid[cell.r][cell.c] = this.specials[cell.r][cell.c] = null;
         this.hits++;
         if (bank) this.bankHits++;
         this.biggest = Math.max(this.biggest, pops.length + drops.length);
@@ -356,7 +439,11 @@ const BubbleGame = (() => {
         if (rows) this.rise(rows);
         if (this.grid[DANGER].some((value) => value !== null)) this.over = true;
         if (this.day && !this.shotsLeft) this.over = true;
-        const active = new Set(this.cells().map((cell) => cell.color));
+        const active = new Set(
+          this.cells()
+            .map((cell) => cell.color)
+            .filter((color) => color !== ROCK)
+        );
         this.current = this.next === PEARL || active.has(this.next) ? this.next : this.pick();
         // Once a color disappears, skip to the next surviving color in the bag.
         this.next = this.day
@@ -375,6 +462,8 @@ const BubbleGame = (() => {
     STEP,
     MARGIN,
     PEARL,
+    ROCK,
+    worldIndex,
     clamp,
     levelConfig,
     DAILY_SHOTS,

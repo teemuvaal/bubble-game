@@ -29,6 +29,7 @@ const BubbleRecords = (() => {
   // Called exactly once per settled shot, including the final one.
   function update(records, board, shot) {
     const badges = [];
+    if (board.practice) return badges;
     function improve(key, value, label) {
       if (value <= records[key]) return;
       if (records[key] && label) badges.push(label);
@@ -49,6 +50,10 @@ const BubbleRecords = (() => {
       if (shot.pops.length) records.bankHits++;
     }
     if (board.cleared) {
+      if (!board.day && board.level <= 25) {
+        records.stars ??= {};
+        records.stars[board.level] = Math.max(records.stars[board.level] || 0, board.stars);
+      }
       if (!board.misses && !board.tides) records.perfect++;
       if (board.day && board.day >= records.lastDay) {
         if (board.day !== records.lastDay) {

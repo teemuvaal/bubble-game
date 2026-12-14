@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const { Board, LINE, STEP, MARGIN, PEARL, clamp } = BubbleGame;
+  const { Board, LINE, STEP, MARGIN, PEARL, ROCK, worldIndex, clamp } = BubbleGame;
   const $ = (id) => document.getElementById(id);
   const canvas = $("game");
   const ctx = canvas.getContext("2d");
@@ -17,7 +17,15 @@
     ["Green", "#dcff9e", "#69ef40", "#08b759", "#016749", "#87ff54"],
     ["Purple", "#f0b5ff", "#c056ff", "#8223ea", "#480b9c", "#e685ff"],
     ["Orange", "#ffd5aa", "#ff9336", "#f4410d", "#ac1720", "#ffaf40"],
-    ["Pearl", "#ffffff", "#ffddfe", "#9aefff", "#8273ea", "#ffffff"]
+    ["Pearl", "#ffffff", "#ffddfe", "#9aefff", "#8273ea", "#ffffff"],
+    ["Rock", "#e7f2ff", "#a3b4ca", "#596e95", "#28345c", "#91b7d4"]
+  ];
+  const worlds = [
+    { name: "Coral Reef", art: "reef", hint: "Bursts pop nearby bubbles from level 3." },
+    { name: "Sunken Ruins", art: "ruins", hint: "Cut the supports to drop rocks." },
+    { name: "Jellyfish Gardens", art: "gardens", hint: "Match a bolt to sweep its row." },
+    { name: "Glacial Deep", art: "glacier", hint: "Pop beside ice to thaw it." },
+    { name: "The Abyss", art: "abyss", hint: "Chain bursts and bolts around rocks and ice." }
   ];
   const symbols = ["♥", "◆", "★", "●", "▲", "✚", "✦"];
   const view = {};
@@ -41,8 +49,8 @@
       ""
     );
   write("bubblePlayer", player);
-  let classic,
-    shareResult,
+  const suspended = [];
+  let shareResult,
     listRequest = 0,
     lastBadges = [];
   let dayOffset = 0;
@@ -164,7 +172,78 @@
     return image;
   }
   const sprites = palette.map(sprite);
+  const stone = new Path2D("M-.98 -.11L-.58 -.82L.22 -.98L.86 -.54L.98 .27L.45 .89L-.41 .95L-.9 .5Z");
+  const facets = [
+    ["#ccdef3", "M-.98 -.11L-.58 -.82L.22 -.98L.52 -.44L-.41 -.26Z"],
+    ["#829ab9", "M-.41 -.26L.52 -.44L.62 .22L.03 .58L-.55 .33Z"],
+    ["#577092", "M-.98 -.11L-.41 -.26L-.55 .33L-.41 .95L-.9 .5Z"],
+    ["#475978", "M.52 -.44L.86 -.54L.98 .27L.62 .22Z"],
+    ["#303f62", "M.16 -.36L-.04 -.07L.18 .01L-.22 .47L-.07 .1L-.28 -.03Z"]
+  ].map(([fill, path]) => [fill, new Path2D(path)]);
+  const icons = {
+    bolt: new Path2D("M.04 -.8L-.53 .12H-.08L-.26 .8L.58 -.19H.12L.46 -.8Z"),
+    burst: new Path2D(
+      "M0 -.84L.21 -.42L.6 -.6L.42 -.21L.84 0L.42 .21L.6 .6L.21 .42L0 .84L-.21 .42L-.6 .6L-.42 .21L-.84 0L-.42 -.21L-.6 -.6L-.21 -.42Z"
+    ),
+    ice: new Path2D("M0 0V-.73M-.19 -.57L0 -.39L.19 -.57")
+  };
+  const crystal = new Path2D("M0 -1.05L.91 -.52V.52L0 1.05L-.91 .52V-.52Z");
+  function mark(g, x, y, radius, kind, compact) {
+    g.save();
+    g.translate(x, y);
+    g.scale(radius, radius);
+    g.lineJoin = g.lineCap = "round";
+    if (kind === "ice") {
+      g.fillStyle = "#a5faff48";
+      g.fill(crystal);
+      g.strokeStyle = "#caffff";
+      g.lineWidth = 0.11;
+      g.stroke(crystal);
+    }
+    if (compact) {
+      g.translate(0.49, 0.43);
+      g.scale(0.6, 0.6);
+      circle(g, 0, 0, 0.92, "#053469");
+    } else g.scale(0.79, 0.79);
+    const icon = icons[kind];
+    if (kind === "ice") {
+      for (const [color, width] of [
+        ["#114383", 0.23],
+        ["white", 0.115]
+      ]) {
+        g.strokeStyle = color;
+        g.lineWidth = width;
+        for (let i = 0; i < 6; i++) {
+          g.stroke(icon);
+          g.rotate(tau / 6);
+        }
+      }
+    } else {
+      g.strokeStyle = "#231559";
+      g.lineWidth = 0.2;
+      g.stroke(icon);
+      g.fillStyle = kind === "bolt" ? "#fff368" : "#fffce2";
+      g.fill(icon);
+    }
+    g.restore();
+  }
   function bubble(g, x, y, radius, color) {
+    if (color === ROCK) {
+      g.save();
+      g.translate(x, y);
+      g.scale(radius, radius);
+      g.fillStyle = "#28395d";
+      g.fill(stone);
+      for (const [fill, path] of facets) {
+        g.fillStyle = fill;
+        g.fill(path);
+      }
+      g.lineWidth = 0.07;
+      g.strokeStyle = "#b3d5ee";
+      g.stroke(stone);
+      g.restore();
+      return;
+    }
     const side = radius * 1.045;
     g.drawImage(sprites[color], x - side, y - side, side * 2, side * 2);
     if ($("symbols").checked || color === PEARL) {
@@ -173,6 +252,26 @@
       g.textBaseline = "middle";
       g.fillStyle = "#081554bd";
       g.fillText(symbols[color], x, y + radius * 0.09);
+    }
+  }
+
+  function showLegend() {
+    const legend = $("legend");
+    legend.replaceChildren();
+    for (const [kind, color, tip] of [
+      ["burst", 0, "Burst pops all its neighbors."],
+      ["rock", ROCK, "Drop rocks by cutting them loose."],
+      ["bolt", 4, "Bolt sweeps a whole row."],
+      ["ice", 1, "Pop beside ice to thaw it, then match its color."]
+    ]) {
+      const sample = document.createElement("canvas");
+      sample.width = sample.height = 80;
+      const g = sample.getContext("2d");
+      bubble(g, 40, 40, 35, color);
+      if (color !== ROCK) mark(g, 40, 40, 35, kind, $("symbols").checked);
+      const hint = document.createElement("span");
+      hint.textContent = tip;
+      legend.append(sample, hint);
     }
   }
 
@@ -198,6 +297,8 @@
       board.origin.y = Math.round(clamp((h - size * 2.26 - top) / scale, 20, 100) * 1000) / 1000;
     }
     Object.assign(view, { w, h, dpr, scale, size, top, left: w / 2 - board.cols * scale });
+    $("world").hidden = !!board.day || view.left < 245;
+    $("notice").style.top = board.config.upsideDown ? "31%" : "69%";
     const dock = $("dock");
     dock.style.top =
       (board.config.upsideDown ? h - (top + board.origin.y * scale) : top + board.origin.y * scale) + "px";
@@ -237,7 +338,7 @@
   function hud() {
     $("daily").setAttribute("aria-pressed", Boolean(board.day));
     $("daily").classList.toggle("done", records.lastDay === today());
-    $("levelLabel").textContent = board.day ? "Shots left" : "Level";
+    $("levelLabel").textContent = board.day ? "Shots left" : board.practice ? "Practice" : "Level";
     $("level").textContent = board.day ? board.shotsLeft : board.level;
     $("level").style.color = board.day && board.shotsLeft <= 5 ? "#ffac7b" : "";
     $("score").textContent = format(board.score);
@@ -258,16 +359,67 @@
       board.deepIn <= 2 ? "Deep in " + board.deepIn : board.tideRows > 1 ? "Tide +2" : "Tide";
     refreshDock();
   }
+  function showWorld() {
+    const world = worlds[worldIndex(board.level)];
+    const main = document.querySelector("main");
+    main.style.setProperty("--scene", "url(assets/" + world.art + ".webp)");
+    main.style.setProperty("--portrait", "url(assets/" + world.art + "-tall.webp)");
+    $("worldName").textContent = world.name;
+    $("worldLabel").textContent = board.practice ? "Practice · Dive map" : "Dive map";
+    $("levelMenu").title = board.day ? "Daily challenge" : "Dive map · " + world.name;
+    $("levelMenu").classList.toggle("hasMap", !board.day);
+  }
+
+  function showMap() {
+    const list = $("worldList");
+    list.replaceChildren();
+    let total = 0;
+    worlds.forEach(({ name, art, hint }, i) => {
+      const card = document.createElement("section");
+      card.style.setProperty("--cover", "url(assets/" + art + ".webp)");
+      const title = document.createElement("h3");
+      title.textContent = name;
+      const tip = document.createElement("span");
+      tip.textContent = hint;
+      const buttons = document.createElement("div");
+      for (let j = 1; j <= 5; j++) {
+        const n = i * 5 + j;
+        const best = clamp(Number(records.stars?.[n]) || 0, 0, 3);
+        total += best;
+        const button = document.createElement("button");
+        button.textContent = n;
+        button.setAttribute("aria-label", "Practice level " + n + " · " + name + " · " + best + " stars");
+        if (n === board.level) button.setAttribute("aria-current", "step");
+        const rating = document.createElement("small");
+        rating.textContent = "★".repeat(best);
+        button.append(rating);
+        button.onclick = () => {
+          if (!board.practice) suspendRun();
+          start(false, "", n);
+          closePanel();
+        };
+        buttons.append(button);
+      }
+      card.append(title, tip, buttons);
+      list.append(card);
+    });
+    $("starCount").textContent = "★ " + total + " / 75 collected in Classic · Practice is unranked";
+  }
   function notice(text, seconds = 1.4) {
     $("notice").textContent = text;
     noticeTime = seconds;
   }
-  function start(next = false, day = "") {
+  function start(next = false, day = "", practiceLevel = 0) {
     if (next) {
       board.level++;
       board.startLevel();
     } else {
       board = new Board(canvas.clientWidth / canvas.clientHeight < 1 ? 9 : 15, day);
+      if (practiceLevel) {
+        board.practice = true;
+        board.level = practiceLevel;
+        board.startLevel();
+      }
       board.previousBest = records.score;
     }
     aim = -Math.PI / 2;
@@ -276,6 +428,12 @@
     lastBadges = [];
     rise = kick = endDelay = 0;
     notice("");
+    showWorld();
+    if (board.practice || (board.level > 1 && worldIndex(board.level - 1) !== worldIndex(board.level))) {
+      const world = worlds[worldIndex(board.level)];
+      notice(world.name + "\n" + world.hint, 2.4);
+    }
+    if (board.level === 3) notice("Burst bubbles\nMatch the marked color to pop its neighbors.", 2.5);
     if (board.config.upsideDown) notice("Topsy-turvy\nShoot down this round", 2.4);
     if (board.config.mirror) notice("Mirror lake\nAim left to shoot right", 2.4);
     if (board.level === 10) notice("Topsy-turvy warmup\nA gentler tide", 2);
@@ -333,6 +491,8 @@
         if (color === null) return;
         const { x, y } = board.center(r, c);
         bubble(ctx, x, y + dy, 0.997, color);
+        const kind = board.specials[r][c];
+        if (kind) mark(ctx, x, y + dy, 1, kind, $("symbols").checked);
       })
     );
     ctx.restore();
@@ -364,6 +524,8 @@
       ctx.save();
       ctx.globalAlpha = 0.68;
       for (const p of pops) circle(ctx, p.x, p.y, 0.97, null, "#ffffec", 0.063);
+      ctx.setLineDash([0.22, 0.13]);
+      for (const p of guide.thaw) circle(ctx, p.x, p.y, 1.08, null, "#6fffff", 0.13);
       ctx.restore();
     }
   }
@@ -401,7 +563,7 @@
   function impact(shot) {
     const { drops, points, rows, earned, bonus: extra } = board.resolve(shot);
     lastBadges = BubbleRecords.update(records, board, shot);
-    write("bubbleRecords", JSON.stringify(records));
+    if (!board.practice) write("bubbleRecords", JSON.stringify(records));
     guide = flight = null;
     const huge = shot.pops.length + drops.length >= 10;
     const dramatic = huge && !reduced.matches;
@@ -412,6 +574,8 @@
       effects.push({ ...p, kind: "ring", age: -delay, life: 0.27 });
     }
     if (!reduced.matches) {
+      for (const action of shot.triggers) effects.push({ ...action, age: 0, life: 0.42 });
+      for (const p of shot.thaw) sparks(p, PEARL, 14);
       for (const p of drops)
         effects.push({
           ...p,
@@ -440,7 +604,13 @@
       }
       if (huge) [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.24 + i * 0.045, 0.4, 0.035));
       if (drops.length) tone(1020, 220, 0.12, 0.32);
+      if (shot.thaw.length) tone(1280, 1900, 0.1, 0.18);
+      if (shot.triggers.some((p) => p.kind === "bolt")) tone(1320, 150, 0.04, 0.32);
+      if (shot.triggers.some((p) => p.kind === "burst")) tone(160, 600, 0, 0.25);
+      const action = { burst: "Burst", bolt: "Bolt" }[shot.triggers[0]?.kind];
       const note = [
+        shot.triggers.length > 1 ? "Chain ×" + shot.triggers.length : action,
+        shot.thaw.length && shot.thaw.length + " thawed",
         shot.pops.length + " popped",
         drops.length && drops.length + " dropped",
         shot.bank && "Bank +50%",
@@ -507,6 +677,18 @@
         ctx.strokeText(p.detail, 0, 1.08, 14);
         ctx.fillText(p.detail, 0, 1.08, 14);
         ctx.restore();
+      } else if (p.kind === "burst") {
+        circle(ctx, p.x, p.y, 1 + 2.7 * (1 - remaining ** 2), null, "#ffef87", 0.27 * remaining);
+      } else if (p.kind === "bolt") {
+        ctx.beginPath();
+        ctx.moveTo(0, p.y);
+        for (let x = 0.5; x <= board.cols * 2; x += 0.5) ctx.lineTo(x, p.y + Math.sin(17 * x + 36 * t) * 0.2);
+        ctx.lineWidth = 0.42 * remaining;
+        ctx.strokeStyle = "#60dfff";
+        ctx.stroke();
+        ctx.lineWidth = 0.17 * remaining;
+        ctx.strokeStyle = "#fffec6";
+        ctx.stroke();
       } else if (p.kind === "ring") {
         circle(ctx, p.x, p.y, 1.55 - remaining * 0.87, null, palette[p.color][1], 0.13 * remaining);
       } else {
@@ -556,6 +738,7 @@
 
   function fire() {
     if (!ready()) return;
+    if (!board.moves) notice("");
     unlockAudio();
     flight = { ...(guide ?? board.trace(aim)), d: 0, segment: 1 };
     kick = reduced.matches ? 0 : 1;
@@ -755,11 +938,12 @@
     const final = kind === "over" || kind === "clear";
     const daily = Boolean(board.day);
     const dailyEnd = daily && final;
-    const canSubmit = dailyEnd ? board.cleared : kind === "over" && board.score > 0;
+    const canSubmit = dailyEnd ? board.cleared : !board.practice && kind === "over" && board.score > 0;
     const names = {
       over: daily ? "Try again!" : "Game over",
       clear: daily ? "Daily clear!" : "Level " + board.level + " clear!",
-      pause: daily ? "Daily paused" : "Paused",
+      pause: daily ? "Daily paused" : board.practice ? "Practice paused" : "Paused",
+      map: "Dive map",
       help: "How to play",
       scores: "Scoreboard",
       daily: "Daily challenge"
@@ -769,6 +953,17 @@
     $("close").hidden = final;
     $("stars").hidden = kind !== "clear";
     $("rules").hidden = kind !== "help";
+    if (kind === "help") showLegend();
+    $("mapView").hidden = kind !== "map";
+    if (kind === "map") showMap();
+    $("openMap").hidden = daily || !(kind === "pause" || (board.practice && final));
+    const destination = $("destination");
+    destination.hidden = kind !== "clear" || daily || worldIndex(board.level) === worldIndex(board.level + 1);
+    if (!destination.hidden) {
+      const { art, name, hint } = worlds[worldIndex(board.level + 1)];
+      destination.style.setProperty("--cover", "url(assets/" + art + ".webp)");
+      destination.textContent = "Next · " + name + "\n" + hint;
+    }
     $("tideRule").textContent =
       "Each miss fills a tide bubble. A full meter adds " +
       (board.tideRows === 1 ? "one row" : "two rows") +
@@ -820,10 +1015,12 @@
         board.bestStreak;
     }
     const awards = [...lastBadges];
+    if (board.practice) awards.push("Practice · " + worlds[worldIndex(board.level)].name);
     if (board.cleared && !board.misses && !board.tides) awards.push("Perfect clear!");
     if (daily && board.cleared) awards.push(records.dailyStreak + "-day streak");
     if (
       !daily &&
+      !board.practice &&
       board.previousBest &&
       board.score > board.previousBest &&
       !awards.includes("New high score")
@@ -837,24 +1034,39 @@
         : kind === "clear"
           ? "Next level"
           : "Resume";
+    if (board.practice && final && (board.over || board.level === 25))
+      $("primary").textContent = "Retry level";
+    if (kind === "map" && (board.cleared || board.over)) $("primary").textContent = "Back to results";
     $("restart").hidden = kind !== "pause";
-    $("restart").textContent = daily ? "Restart daily" : "Restart run";
-    $("classic").hidden = !(dailyEnd || (daily && (kind === "daily" || kind === "pause")));
+    $("restart").textContent = daily ? "Restart daily" : board.practice ? "Retry level" : "Restart run";
+    $("classic").hidden = !(
+      dailyEnd ||
+      (daily && (kind === "daily" || kind === "pause")) ||
+      (board.practice && (kind === "pause" || kind === "map" || final))
+    );
+    $("classic").textContent = suspended.at(-1)?.board.practice ? "Back to practice" : "Back to Classic";
     if (kind === "daily") {
       showChallenge();
       syncDay();
     }
-    if (kind === "scores" || kind === "daily" || dailyEnd || kind === "over") {
+    if (kind === "scores" || kind === "daily" || dailyEnd || (kind === "over" && !board.practice)) {
       scoreView(daily || kind === "daily" ? "daily" : "classic");
     }
     dialog.showModal();
     $("primary").focus({ preventScroll: true });
     dialog.scrollTop = 0;
+    if (kind === "map") {
+      $("mapView").scrollTop = 0;
+      const current = $("worldList").querySelector("[aria-current]");
+      current?.closest("section").scrollIntoView({ block: "nearest" });
+    }
   }
   function closePanel() {
+    const backToResult = panel === "map" && (board.cleared || board.over);
     listRequest++;
     panel = null;
     dialog.close();
+    if (backToResult) return openPanel(board.cleared ? "clear" : "over");
     canvas.focus({ preventScroll: true });
   }
   function scoreView(mode) {
@@ -948,12 +1160,19 @@
       save.disabled = false;
     }
   });
+  function suspendRun() {
+    suspended.push({ board, aim, flight, effects, rise, kick, lastBadges });
+  }
   $("daily").onclick = () => openPanel("daily");
+  $("levelMenu").onclick = $("world").onclick = () => openPanel(board.day ? "daily" : "map");
+  $("openMap").onclick = () => {
+    closePanel();
+    openPanel("map");
+  };
   $("classic").onclick = () => {
-    ({ board, aim, flight, effects, rise, kick } = classic);
-    classic = null;
-    lastBadges = [];
+    ({ board, aim, flight, effects, rise, kick, lastBadges } = suspended.pop());
     notice("");
+    showWorld();
     resize();
     hud();
     closePanel();
@@ -964,6 +1183,7 @@
   $("symbols").onchange = () => {
     dirty = true;
     write("bubbleShapes", $("symbols").checked ? "on" : "off");
+    showLegend();
     refreshDock();
   };
   $("swap").onclick = () => {
@@ -981,16 +1201,17 @@
   $("close").onclick = closePanel;
   $("primary").onclick = () => {
     if (panel === "daily" && board.day !== today()) {
-      if (!board.day) classic = { board, aim, flight, effects, rise, kick };
+      if (!board.day) suspendRun();
       start(false, today());
     } else if (panel === "clear" || panel === "over") {
       if (board.day) start(false, today());
+      else if (board.practice) start(false, "", board.level + Number(board.cleared && board.level < 25));
       else start(panel === "clear");
     }
     closePanel();
   };
   $("restart").onclick = () => {
-    start(false, board.day ? today() : "");
+    start(false, board.day ? today() : "", board.practice ? board.level : 0);
     closePanel();
   };
   dialog.addEventListener("cancel", (event) => {
@@ -1012,7 +1233,10 @@
   });
   start();
   if (new URLSearchParams(location.search).has("daily")) openPanel("daily");
-  else syncDay();
+  else {
+    if (new URLSearchParams(location.search).has("map")) openPanel("map");
+    syncDay();
+  }
   new ResizeObserver(resize).observe(canvas);
   requestAnimationFrame(loop);
 })();
