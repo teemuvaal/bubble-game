@@ -85,15 +85,15 @@ class Scores(unittest.TestCase):
         ]
         moves = [[aim, swap, 21138] for aim, swap in first_level] + self.classic["moves"]
         self.request(body=self.classic, expected=201)
-        higher = self.request(body=dict(self.classic, score=11466, moves=moves), expected=201)
+        higher = self.request(body=dict(self.classic, score=14121, moves=moves), expected=201)
         self.assertEqual((higher["level"], higher["clears"], higher["shots"]), (2, 1, 18))
         self.assertTrue(higher["improved"])
         lower = self.request(body=self.classic, expected=201)
         self.assertFalse(lower["improved"])
-        self.assertEqual(lower["best"], 11466)
+        self.assertEqual(lower["best"], 14121)
         second = self.request(body=dict(self.classic, player="d"*32), expected=201)
         self.assertEqual(second["rank"], 2)
-        self.assertEqual([row["score"] for row in self.request()["scores"]], [11466, 210])
+        self.assertEqual([row["score"] for row in self.request()["scores"]], [14121, 210])
 
     def test_only_complete_matching_replays_rank(self):
         self.request(body={"name":"Test","score":100000},expected=400)

@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#034680" />
     <title>Bubble Popper</title>
     <link rel="icon" href="assets/shell.webp" />
-    <link rel="stylesheet" href="styles.css?v=12" />
+    <link rel="stylesheet" href="styles.css?v=13" />
   </head>
   <body>
     <main>
@@ -17,13 +17,25 @@
             <span id="levelLabel">Level</span><strong id="level">1</strong>
           </button>
           <div class="stat"><span>Score</span><strong id="score">0</strong></div>
-          <div class="stat"><span>Combo</span><strong id="combo">×1</strong></div>
+          <div class="stat" id="comboStat">
+            <span id="comboLabel">Combo</span><strong id="combo">×1</strong><i id="heat"></i>
+          </div>
           <div class="stat" id="pressure">
             <span id="tideLabel">Tide</span>
             <div id="tide" role="meter" aria-label="Misses before the tide" aria-valuemin="0"></div>
           </div>
+          <div class="stat" id="skillPar" hidden><span>Par</span><strong id="par"></strong></div>
         </section>
         <nav aria-label="Game controls">
+          <button id="skills" title="Skill challenges" aria-label="Skill challenges" aria-haspopup="dialog">
+            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true">
+              <circle cx="15" cy="17" r="12" />
+              <circle cx="15" cy="17" r="6" />
+              <path d="M15 17L27 5" stroke-linecap="round" />
+              <path d="M22 10V6L28 1V5H32L26 10Z" fill="currentColor" stroke="none" />
+            </svg>
+            <span>Skills</span>
+          </button>
           <button id="daily" title="Daily challenge" aria-label="Daily challenge">
             <svg
               viewBox="0 0 24 24"
@@ -74,6 +86,15 @@
           </button>
         </nav>
       </header>
+      <section id="mission" hidden aria-live="polite">
+        <img id="enemy" alt="" />
+        <div><strong id="missionName"></strong><span id="objective"></span></div>
+        <div id="bossStatus">
+          <div id="health"></div>
+          <span id="attack"></span>
+        </div>
+        <button id="retry" title="Retry challenge" aria-label="Retry challenge">↻</button>
+      </section>
 
       <section id="arena" aria-label="Bubble shooter">
         <div id="dayBadge" hidden></div>
@@ -122,9 +143,14 @@
       <div id="stars" hidden></div>
       <p id="summary"></p>
       <p id="achievement" hidden></p>
+      <div id="mapTabs" hidden>
+        <button id="worldTab">Worlds</button>
+        <button id="skillTab">Skill challenges</button>
+      </div>
       <section id="mapView" hidden>
-        <p>Pick a level to practice. Your Classic run stays paused.</p>
+        <p id="mapIntro"></p>
         <div id="worldList"></div>
+        <div id="skillList"></div>
         <p class="caption" id="starCount"></p>
       </section>
       <div id="destination" hidden></div>
@@ -157,14 +183,24 @@
           spot. Tap Next to swap.
         </p>
         <p>
-          <b>Build a combo.</b> Consecutive matches multiply points up to ×5. Bank off a wall for 50% extra.
-          Cut groups loose for double points per falling bubble.
+          <b>Fever.</b> Match five shots in a row to light up the reef. Keep matching to reach ×8. A miss
+          resets your streak. Daily stays capped at ×5. Bank off a wall for 50% extra. Cut groups loose for
+          double points per falling bubble.
         </p>
         <p>
           <b>Charge a pearl.</b> Earn a segment per match, plus one each for banking and dropping bubbles. The
           pearl pops the largest color group it touches, even a single bubble.
         </p>
         <p id="tideRule"></p>
+        <p>
+          <b>Boss battles.</b> Every fifth level through 25, cut the bubbles above the gold anchors. Drop all
+          anchors to win. Each hit resets the attack countdown. Surge adds a row, Frost freezes a bubble, and
+          Maelstrom does both.
+        </p>
+        <p>
+          <b>Skill challenges.</b> Tap the target to play. Gold rings show which targets will drop. A red
+          landing ring means the shot will fail the challenge. Tap Next to swap colors or ↻ to retry.
+        </p>
         <p>
           <b>Explore Classic.</b> Tap the level number to open the dive map. Match marked bubbles by color to
           trigger a chain reaction.
@@ -201,8 +237,8 @@
         <button id="archive" hidden>View earlier scores</button>
       </section>
     </dialog>
-    <script src="engine.js?v=12"></script>
-    <script src="records.js?v=12"></script>
-    <script src="game.js?v=12"></script>
+    <script src="engine.js?v=13"></script>
+    <script src="records.js?v=13"></script>
+    <script src="game.js?v=13"></script>
   </body>
 </html>

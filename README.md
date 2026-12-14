@@ -14,7 +14,9 @@ Aim at a group and release to shoot. The ring shows exactly where the bubble wil
 | S | Swap |
 | P or Escape | Pause or resume |
 
-Match at least three bubbles to pop them for 30 points each. Bubbles cut loose from the ceiling are worth 60 each. Consecutive matches build a multiplier up to ×5. Banking off a wall adds another 50%. Each ordinary match charges the pearl, with extra charge for banks and drops. A pearl clears the largest adjacent color group, even a lone bubble.
+Match at least three bubbles to pop them for 30 points each. Bubbles cut loose from the ceiling are worth 60 each. Banking off a wall adds another 50%. Each ordinary match charges the pearl, with extra charge for banks and drops. A pearl clears the largest adjacent color group, even a lone bubble.
+
+**Fever** starts on your fifth consecutive match in Classic or practice. The meter under Combo fills with each hit. Keep matching to raise the multiplier from ×5 to ×8. A miss resets it to ×1. Take as long as you like to aim. Daily retains its ×5 cap.
 
 Misses fill the tide meter. When it fills, a new row pushes the board toward the dashed line. Later levels introduce double rows and tides that arrive after a fixed number of shots. Finish before the first tide for three stars. Clearing a level also pays a bonus for efficiency.
 
@@ -33,6 +35,25 @@ Tap the level number, choose **Dive map** from the pause menu or open `/?map`. P
 | 21 onward | The Abyss | Combine bursts and bolts to cut away supports and thaw ice. |
 
 The aiming guide outlines bubbles that will pop in white and bubbles that will thaw in dashed cyan. Rocks resist both attacks. Classic continues beyond level 25. The map stores your best Classic star rating for each of the first 25 levels on this browser, for a total of 75 stars.
+
+### Boss battles
+
+At levels 5, 10, 15, 20 and 25, drop all the gold anchors to defeat the boss. You can leave other bubbles behind. Gold outlines preview which anchors a shot will drop. Each drop resets the boss's attack countdown, even on the last shot before an attack.
+
+Clawdia and Baron Puff push down a row with Surge. Queen Bloom and Frostfin use Frost to freeze a bubble. The Kraken combines both attacks in Maelstrom. The tide meter still fills on misses. Try a boss directly by picking its portrait on the map.
+
+## Skill challenges
+
+Select **Skills** or open `/?skills`. Each challenge has a fixed board, launch position and shot sequence across devices. The puzzles use a shot budget instead of tides or pearls. Swap with **Next** and retry with **↻**. A red × warns that firing will break a rule.
+
+| Challenge | Objective | Shots | Three-star par |
+| --- | --- | ---: | ---: |
+| Bank Shot Academy | Bounce every shot off a wall and clear the board. | 5 | 3 |
+| Precision Dive | Cut the narrow supports and clear the formation. | 5 | 3 |
+| Chain Reaction | Activate all three special bubbles in one shot. | 3 | 1 |
+| Rescue Mission | Drop both fish while keeping both heart bubbles attached. | 4 | 2 |
+
+Finish at or under par for three stars. Each extra shot costs a star. Your best ratings are saved locally, separately from Classic stars and leaderboard scores. **Back to Classic** returns to the paused run.
 
 ## Daily challenge
 

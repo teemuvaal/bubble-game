@@ -581,7 +581,7 @@ label {
     padding-inline: 3vw;
   }
   h1 {
-    height: min(14.5vw, 10vh);
+    height: min(13.5vw, 10vh);
   }
   nav {
     gap: 1vw;
@@ -1052,5 +1052,350 @@ dialog[data-view="map"] .choices button {
   }
   .choices:has(#openMap:not([hidden])):has(#restart[hidden], #classic[hidden]) #primary {
     grid-column: 1/-1;
+  }
+}
+
+/* Map and skill select */
+#skills {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  background: linear-gradient(#8f69ff, #6036cc 58%, #38208e);
+  border-color: #eedcff;
+  color: #fff9cf;
+  font-size: calc(var(--btn) * 0.221);
+  line-height: 1;
+}
+#skills svg {
+  width: 52%;
+}
+#mapTabs {
+  display: flex;
+  border-radius: 24px;
+  background: #012457a3;
+  padding: 4px;
+  margin-bottom: 10px;
+}
+#mapTabs button {
+  flex: 1;
+  background: none;
+  padding: 6px 0;
+  box-shadow: none;
+  border: none;
+  font-size: clamp(13px, 3vw, 16px);
+  color: #bef4ff;
+}
+#mapTabs [aria-pressed="true"] {
+  background: linear-gradient(#27aed9, #0874b7);
+  box-shadow:
+    inset 0 0 0 1px #8df7ff,
+    0 2px 3px #011b55;
+  color: white;
+}
+#worldList button img {
+  position: absolute;
+  top: -14px;
+  right: -8px;
+  width: 29px;
+  filter: drop-shadow(0 2px 2px #011544aa);
+}
+#worldList button:has(img):not([aria-current]) {
+  background: linear-gradient(#8e56df, #452177);
+  border-color: #ffcd90;
+}
+#skillList {
+  display: grid;
+  gap: 10px;
+  padding: 4px;
+}
+#skillList button {
+  display: grid;
+  grid-template-columns: min(28vw, 142px) 1fr;
+  text-align: left;
+  column-gap: 16px;
+  padding: 14px;
+  background:
+    linear-gradient(90deg, #011942b0, #01183dda 65%, #07255677),
+    var(--cover) center 70% / cover;
+  border-radius: 18px;
+  text-shadow: 0 2px 3px #011638;
+}
+#skillList canvas {
+  width: 100%;
+  grid-row: 1/4;
+  align-self: center;
+}
+#skillList strong {
+  font-size: clamp(16px, 4vw, 20px);
+  font-weight: 1000;
+}
+#skillList span {
+  font-size: 14px;
+  color: #c5f9ff;
+  font-weight: 800;
+}
+#skillList small {
+  color: #ffe278;
+  white-space: pre-wrap;
+  margin-top: 5px;
+}
+@media (max-width: 480px) {
+  #skillList button {
+    padding: 10px;
+    grid-template-columns: 23vw 1fr;
+    column-gap: 9px;
+  }
+  #skillList span,
+  #skillList small {
+    font-size: 12px;
+  }
+  #skillList strong {
+    font-size: 15px;
+  }
+  #worldList button img {
+    width: 24px;
+    top: -10px;
+    right: -5px;
+  }
+  #worldList section div {
+    margin-top: 10px;
+  }
+}
+
+/* Keep objectives visible without covering the trajectory. */
+#mission {
+  align-self: center;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  justify-content: center;
+  width: min(94%, 510px);
+  min-height: 54px;
+  padding: 6px 14px;
+  border: 1.5px solid #b5fbffbe;
+  border-radius: 19px;
+  background: linear-gradient(120deg, #091c5ded, #0a4489ec);
+  box-shadow:
+    0 3px 4px #011b5e55,
+    inset 0 1px 5px #b6eaff4d;
+  color: #c0f9ff;
+  font-size: 14px;
+  line-height: 1.2;
+}
+#mission strong {
+  display: block;
+  font-weight: 1000;
+  font-size: 18px;
+  color: #ffdf62;
+}
+#mission > div:first-of-type {
+  flex: 1;
+}
+#retry {
+  padding: 0;
+  width: 38px;
+  height: 38px;
+  font-size: 25px;
+  line-height: 1;
+  color: white;
+}
+#enemy {
+  width: 66px;
+  margin: -10px 0;
+  filter: drop-shadow(0 3px 2px #00133b99);
+}
+#bossStatus {
+  text-align: center;
+  min-width: 116px;
+}
+#health {
+  display: flex;
+  gap: 3px;
+  margin: 2px 0 4px;
+}
+#health i {
+  flex: 1;
+  height: 11px;
+  border: 1px solid #725592;
+  border-radius: 4px;
+  background: #1f1754;
+}
+#health .live {
+  background: linear-gradient(#ffacc2, #ff2868 70%);
+  border-color: #ffd0dd;
+}
+#attack.urgent {
+  color: #ffb977;
+}
+@media (min-width: 1200px) and (min-aspect-ratio: 17/10) and (min-height: 600px) {
+  #mission:has(#enemy:not([hidden])) {
+    position: absolute;
+    left: 2vw;
+    top: 28%;
+    width: min(16vw, 270px);
+    padding: 18px;
+    flex-direction: column;
+    text-align: center;
+    border-radius: 30px;
+    z-index: 1;
+    pointer-events: none;
+  }
+  #enemy {
+    width: 96%;
+    margin: -30% 0 0;
+  }
+  #bossStatus {
+    width: 90%;
+  }
+  #mission strong {
+    font-size: 21px;
+  }
+}
+@media (max-width: 480px), (max-height: 539px) {
+  #mission {
+    font-size: 12px;
+    gap: 8px;
+    min-height: 42px;
+    padding: 4px 10px;
+    border-radius: 14px;
+  }
+  #mission strong {
+    font-size: 15px;
+  }
+  #enemy {
+    width: 46px;
+    margin: -5px 0;
+  }
+  #bossStatus {
+    min-width: 85px;
+  }
+  #retry {
+    width: 32px;
+    height: 32px;
+  }
+  #health i {
+    height: 8px;
+  }
+}
+@media (max-height: 400px) and (orientation: landscape) {
+  #mission {
+    padding: 2px 10px;
+    min-height: 32px;
+  }
+  #mission strong {
+    display: inline;
+    margin-right: 8px;
+    font-size: 13px;
+  }
+  #bossStatus {
+    display: flex;
+    gap: 9px;
+  }
+  #health {
+    width: 80px;
+    margin: auto;
+  }
+  #enemy,
+  #retry {
+    width: 30px;
+    margin: 0;
+  }
+  #retry {
+    height: 26px;
+    font-size: 18px;
+  }
+  #mapTabs {
+    margin-bottom: 5px;
+    padding: 2px;
+  }
+  #mapTabs button {
+    padding: 4px;
+    font-size: 13px;
+  }
+  dialog[data-view="map"] {
+    padding: 8px 14px;
+  }
+  #mapView p {
+    font-size: 12px;
+    margin: 0 0 6px;
+  }
+}
+@media (max-width: 355px) {
+  header {
+    --btn: 30px;
+  }
+  #mission {
+    font-size: 11px;
+  }
+}
+@media (min-width: 821px) and (max-width: 1050px) and (orientation: landscape) {
+  header {
+    --btn: 33px;
+  }
+}
+
+/* Fever stays on until a miss, including while aiming or paused. */
+#comboStat {
+  position: relative;
+}
+#heat {
+  position: absolute;
+  width: 62%;
+  bottom: -5px;
+  height: 4px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #ffcd54 var(--charge), #00154485 var(--charge));
+}
+.fever #comboLabel,
+.fever #combo.hot {
+  color: #ffe770;
+  text-shadow:
+    0 0 9px #f54b00,
+    0 2px #982400;
+}
+.fever .hud {
+  border-color: #ffe682;
+  box-shadow:
+    0 0 18px #ff8319a6,
+    inset 0 2px 10px #ff9a4f6b;
+}
+.fever #arena::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 108%, #ffa42159, transparent 50%),
+    linear-gradient(90deg, #fa5b3730, transparent 15% 85%, #fa5b3730);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #enemy {
+    animation: floatBoss 3s ease-in-out infinite alternate;
+  }
+  .fever #arena::after {
+    animation: warmth 1.6s ease-in-out infinite alternate;
+  }
+  @keyframes floatBoss {
+    from {
+      translate: 0 -4%;
+      rotate: -3deg;
+    }
+    to {
+      translate: 0 4%;
+      rotate: 3deg;
+    }
+  }
+  @keyframes warmth {
+    to {
+      opacity: 0.5;
+    }
+  }
+}
+@media (max-height: 539px) and (orientation: landscape) {
+  #heat {
+    height: 2px;
+    bottom: -2px;
   }
 }

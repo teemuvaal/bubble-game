@@ -1,5 +1,9 @@
 # Bubble Popper artwork
 
+The five boss portraits are original vector drawings in [crab.svg](assets/crab.svg), [puffer.svg](assets/puffer.svg), [jelly.svg](assets/jelly.svg), [narwhal.svg](assets/narwhal.svg) and [kraken.svg](assets/kraken.svg). The game renders the anchors, fish, hearts and challenge previews with Canvas.
+
+## Backgrounds, logo and launcher
+
 The built-in image generation tool created these illustrations. The game uses WebP copies of the generated PNGs. The logo and shell have transparent backgrounds. The portrait variant uses the landscape reef as its scene reference.
 
 ## Prompts

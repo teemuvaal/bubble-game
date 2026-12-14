@@ -11,6 +11,68 @@ const BubbleGame = (() => {
   const DAILY_COLS = 11;
   const DAILY_Y = 23.5;
   const DAILY_SHOTS = 30;
+  const FEVER = 5;
+  const bosses = [
+    { name: "Clawdia", art: "crab", hp: 3, turns: 9, attack: "Surge" },
+    { name: "Baron Puff", art: "puffer", hp: 3, turns: 7, attack: "Surge" },
+    { name: "Queen Bloom", art: "jelly", hp: 4, turns: 6, attack: "Frost" },
+    { name: "Frostfin", art: "narwhal", hp: 4, turns: 5, attack: "Frost" },
+    { name: "The Kraken", art: "kraken", hp: 5, turns: 6, attack: "Maelstrom" }
+  ];
+  // Hand-authored 9-column boards. Each row alternates between 9 and 8 cells.
+  const skills = [
+    {
+      id: "bank",
+      name: "Bank Shot Academy",
+      goal: "Clear with wall shots only",
+      world: 0,
+      limit: 5,
+      par: 3,
+      layout: ["00..11.22", "0...1..2", "0......22"],
+      queue: [0, 2, 1, 0, 2, 1]
+    },
+    {
+      id: "precision",
+      name: "Precision Dive",
+      goal: "Clear the board in five shots",
+      world: 1,
+      limit: 5,
+      par: 3,
+      layout: [".22.44.11", ".2..4..1", ".35..3.52", ".5..3..2"],
+      queue: [4, 1, 2, 3, 5, 0]
+    },
+    {
+      id: "chain",
+      name: "Chain Reaction",
+      goal: "Trigger all three specials in one shot",
+      world: 2,
+      limit: 3,
+      par: 1,
+      layout: ["332110022", "30.12.04", "00..2..44", "0..33..4"],
+      marks: [
+        [2, 1, "burst"],
+        [1, 1, "bolt"],
+        [1, 6, "burst"]
+      ],
+      queue: [4, 0, 2, 1]
+    },
+    {
+      id: "rescue",
+      name: "Rescue Mission",
+      goal: "Drop both fish. Keep the hearts intact.",
+      world: 4,
+      limit: 4,
+      par: 2,
+      layout: [".00.33.22", ".0.33..2", ".7.444.7.", "...44..."],
+      marks: [
+        [2, 1, "fish"],
+        [2, 7, "fish"],
+        [1, 3, "heart"],
+        [1, 4, "heart"]
+      ],
+      queue: [2, 0, 3, 4, 0]
+    }
+  ];
   const AIM_STEPS = 10000;
   const AIM_UNIT = (Math.PI / 2 - MARGIN) / AIM_STEPS;
   const aimCode = (angle) => clamp(Math.round((angle + Math.PI / 2) / AIM_UNIT), -AIM_STEPS, AIM_STEPS);
@@ -45,10 +107,12 @@ const BubbleGame = (() => {
   const narrowOpening = ["001122334", "04411334", "244330011", "22334411", "11.444.22", ".1..4.2."];
 
   class Board {
-    constructor(cols = 15, day = "") {
+    constructor(cols = 15, day = "", skill = null) {
       this.day = day;
-      this.cols = day ? DAILY_COLS : cols;
-      this.origin = { x: this.cols, y: day ? DAILY_Y : LINE + 3.2 };
+      this.skill = skill;
+      this.practice = !!skill;
+      this.cols = day ? DAILY_COLS : skill ? 9 : cols;
+      this.origin = { x: this.cols, y: day || skill ? DAILY_Y : LINE + 3.2 };
       this.level = 1;
       this.score = this.shots = this.charge = this.streak = this.bestStreak = 0;
       this.hits = this.biggest = this.bankShots = this.bankHits = this.perfect = 0;
@@ -60,6 +124,13 @@ const BubbleGame = (() => {
     startLevel() {
       const savedPearl = this.next === PEARL;
       this.config = levelConfig(this.level);
+      this.boss = !this.day && !this.skill && this.level % 5 === 0 ? bosses[this.level / 5 - 1] : null;
+      if (this.boss) {
+        this.config.rows = Math.min(this.config.rows, 7);
+        this.config.undertow = 0;
+        this.config.carry = 0;
+        this.attackIn = this.attackInterval;
+      }
       this.offset = this.tides = this.misses = this.moves = 0;
       this.over = this.cleared = false;
       this.seed = Math.imul(this.level, 0x9e3779b1) >>> 0;
@@ -71,10 +142,9 @@ const BubbleGame = (() => {
       }
       const introductory = !this.day && this.level === 1;
       this.grid = [];
-      if (introductory) {
-        this.grid = (this.cols === 9 ? narrowOpening : opening).map((line) =>
-          Array.from(line, (c) => (c === "." ? null : Number(c)))
-        );
+      if (introductory || this.skill) {
+        const layout = this.skill?.layout ?? (this.cols === 9 ? narrowOpening : opening);
+        this.grid = layout.map((line) => Array.from(line, (c) => (c === "." ? null : Number(c))));
       } else {
         const palette = Array.from({ length: this.config.colors }, (_, i) => i);
         for (let r = 0; r < this.config.rows; r++) {
@@ -87,6 +157,11 @@ const BubbleGame = (() => {
       }
       while (this.grid.length <= DANGER) this.grid.push(this.makeRow(this.grid.length, [null]));
       this.specials = this.grid.map((row) => row.map(() => null));
+      if (this.skill) {
+        for (const [r, c, kind] of this.skill.marks ?? []) this.specials[r][c] = kind;
+        [this.current, this.next] = this.skill.queue;
+        return;
+      }
       if (!this.day && this.level >= 3) this.placeSpecials();
       this.current = introductory ? 4 : this.pick();
       this.next = introductory ? 2 : this.pick(this.current);
@@ -116,11 +191,15 @@ const BubbleGame = (() => {
         const cell = candidates.shift();
         if (!cell) return;
         const { r, c } = cell;
-        if (kind === "rock") this.grid[r][c] = ROCK;
-        else this.specials[r][c] = kind;
+        if (kind === "rock" || kind === "anchor") this.grid[r][c] = ROCK;
+        if (kind !== "rock") this.specials[r][c] = kind;
         return cell;
       };
       const left = this.level % 2 ? 0.3 : 0.7;
+      if (this.boss) {
+        for (let i = 0; i < this.boss.hp; i++)
+          place("anchor", i === 1 && this.level >= 15 ? 2 : bottom - (i % 2), (i + 0.5) / this.boss.hp);
+      }
       place("burst", bottom - 1, left);
       if (world === 1 || world === 4) {
         place("rock", bottom - 2, 1 - left);
@@ -162,7 +241,7 @@ const BubbleGame = (() => {
       for (const cell of pops) {
         const { r, c } = cell;
         const kind = this.specials[r][c];
-        if (kind) triggers.push({ ...cell, kind });
+        if (kind === "burst" || kind === "bolt") triggers.push({ ...cell, kind });
         for (const [i, j] of this.neighbors(r, c)) affect(i, j, kind === "burst");
         if (kind === "bolt") this.grid[r].forEach((_, j) => affect(r, j, true));
       }
@@ -271,13 +350,34 @@ const BubbleGame = (() => {
     }
 
     get shotsLeft() {
-      return DAILY_SHOTS - this.shots;
+      return (this.skill?.limit ?? DAILY_SHOTS) - this.shots;
     }
     get accuracy() {
       return this.shots ? Math.round((100 * this.hits) / this.shots) : 0;
     }
     get stars() {
+      if (this.skill && this.cleared) return clamp(3 + this.skill.par - this.shots, 1, 3);
       return this.cleared ? Math.max(1, 3 - this.tides) : 0;
+    }
+
+    get targets() {
+      return this.specials.flat().filter((kind) => kind === "anchor" || kind === "fish").length;
+    }
+
+    // Targets break only when disconnected. Preview the same ceiling links
+    // the resolver uses, without removing anything from the live grid.
+    predictDrops(pops) {
+      if (!pops.length) return [];
+      const removed = new Set(pops.map((p) => p.r * this.cols + p.c));
+      const top = this.grid[0].map((_, c) => [0, c]);
+      const attached = this.connected(
+        top,
+        (value, r, c) => value !== null && !removed.has(r * this.cols + c)
+      );
+      const kept = new Set(attached.map((p) => p.r * this.cols + p.c));
+      return this.cells()
+        .filter(({ r, c }) => !kept.has(r * this.cols + c) && !removed.has(r * this.cols + c))
+        .map((p) => ({ ...p, mark: this.specials[p.r][p.c] }));
     }
 
     // Ray/circle intersection yields one polyline used for both aim and flight.
@@ -351,7 +451,30 @@ const BubbleGame = (() => {
       const { triggers, thaw } = this.expandMatch(pops);
       const input = [code, Number(this.swapped)];
       if (!this.day) input.push(Math.round(this.origin.y * 1000));
-      return { path, distance, spot, pops, bank: path.length > 2, pearl, input, triggers, thaw };
+      const drops = this.predictDrops(pops);
+      let fault = "";
+      if (this.skill?.id === "bank" && path.length === 2) fault = "Bounce off a wall first";
+      if (this.skill?.id === "rescue" && [...pops, ...drops].some((p) => this.specials[p.r][p.c] === "heart"))
+        fault = "A heart broke";
+      if (
+        this.skill?.id === "chain" &&
+        triggers.length < 3 &&
+        (triggers.length || drops.some((p) => p.mark === "bolt" || p.mark === "burst"))
+      )
+        fault = "Keep all three specials linked";
+      return {
+        path,
+        distance,
+        spot,
+        pops,
+        bank: path.length > 2,
+        pearl,
+        input,
+        triggers,
+        thaw,
+        drops,
+        fault
+      };
     }
 
     get tideRows() {
@@ -383,10 +506,28 @@ const BubbleGame = (() => {
     }
 
     get multiplier() {
-      return clamp(this.streak, 1, 5);
+      return clamp(this.streak, 1, this.day ? 5 : 8);
     }
 
-    resolve({ spot, pops, bank, pearl, input, thaw }) {
+    get fever() {
+      return !this.day && this.streak >= FEVER;
+    }
+
+    get attackInterval() {
+      return this.boss.turns + (this.cols === 15 ? 3 : 0);
+    }
+
+    attack() {
+      const kind = this.boss.attack;
+      if (kind !== "Surge") {
+        const cells = this.cells().filter((p) => p.color !== ROCK && !this.specials[p.r][p.c]);
+        const target = cells.at(-1);
+        if (target) this.specials[target.r][target.c] = "ice";
+      }
+      return kind;
+    }
+
+    resolve({ spot, pops, bank, pearl, input, thaw, drops, triggers, fault }) {
       const { r, c } = spot;
       this.history.push(input);
       this.swapped = false;
@@ -394,18 +535,19 @@ const BubbleGame = (() => {
       this.shots++;
       this.moves++;
       const deep = this.config.undertow > 0 && this.moves % this.config.undertow === 0;
-      let drops = [],
+      let attack = "",
         points = 0,
         rows = 0,
         earned = false,
         bonus = 0;
+      if (fault) {
+        this.over = true;
+        this.failure = fault;
+        return { points, rows, drops: [], earned, bonus };
+      }
       if (pops.length) {
         for (const cell of thaw) this.specials[cell.r][cell.c] = null;
         for (const cell of pops) this.grid[cell.r][cell.c] = this.specials[cell.r][cell.c] = null;
-        const top = this.grid[0].map((_, j) => [0, j]);
-        const attached = this.connected(top, (value) => value !== null);
-        const keys = new Set(attached.map((cell) => cell.r * this.cols + cell.c));
-        drops = this.cells().filter((cell) => !keys.has(cell.r * this.cols + cell.c));
         for (const cell of drops) this.grid[cell.r][cell.c] = this.specials[cell.r][cell.c] = null;
         this.hits++;
         if (bank) this.bankHits++;
@@ -414,7 +556,7 @@ const BubbleGame = (() => {
         this.bestStreak = Math.max(this.streak, this.bestStreak);
         points = (pops.length * 30 + drops.length * 60) * this.multiplier * (bank ? 1.5 : 1);
         this.score += points;
-        if (!pearl) this.charge += 1 + Number(bank) + Number(drops.length > 0);
+        if (!pearl && !this.skill) this.charge += 1 + Number(bank) + Number(drops.length > 0);
       } else {
         this.grid[r][c] = this.current;
         this.streak = 0;
@@ -424,7 +566,14 @@ const BubbleGame = (() => {
         }
       }
 
-      if (!this.cells().length) {
+      const damage = drops.filter((p) => p.mark === "anchor").length;
+      const victory =
+        this.boss || this.skill?.id === "rescue"
+          ? !this.targets
+          : this.skill?.id === "chain"
+            ? triggers.length >= 3
+            : !this.cells().length;
+      if (victory) {
         this.cleared = true;
         if (!this.tides && !this.misses) this.perfect++;
         bonus =
@@ -434,7 +583,21 @@ const BubbleGame = (() => {
           Math.max(0, 36 - this.moves) * 9;
         if (this.day) bonus += this.shotsLeft * 100;
         this.score += bonus;
+      } else if (this.skill) {
+        this.over = this.shotsLeft <= 0;
+        if (this.over) this.failure = "Out of shots";
+        else {
+          this.current = this.next;
+          this.next = this.skill.queue[this.shots + 1];
+        }
       } else {
+        if (this.boss) {
+          if (!damage && --this.attackIn === 0) {
+            attack = this.attack();
+            if (attack !== "Frost") rows = Math.max(1, rows);
+          }
+          if (damage || attack) this.attackIn = this.attackInterval;
+        }
         if (deep && !rows) rows = 1;
         if (rows) this.rise(rows);
         if (this.grid[DANGER].some((value) => value !== null)) this.over = true;
@@ -452,12 +615,15 @@ const BubbleGame = (() => {
           : this.pick(this.current);
         earned = this.awardPearl();
       }
-      return { points, drops, rows, earned, bonus };
+      return { points, drops, rows, earned, bonus, damage, attack };
     }
   }
 
   return {
     Board,
+    skills,
+    bosses,
+    FEVER,
     LINE,
     STEP,
     MARGIN,

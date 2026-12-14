@@ -29,6 +29,14 @@ const BubbleRecords = (() => {
   // Called exactly once per settled shot, including the final one.
   function update(records, board, shot) {
     const badges = [];
+    if (board.skill && board.cleared) {
+      records.skills ??= {};
+      const { id } = board.skill;
+      if (board.stars > (records.skills[id] || 0)) {
+        records.skills[id] = board.stars;
+        badges.push("New best · " + "★".repeat(board.stars));
+      }
+    }
     if (board.practice) return badges;
     function improve(key, value, label) {
       if (value <= records[key]) return;

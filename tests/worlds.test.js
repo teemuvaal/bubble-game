@@ -20,7 +20,7 @@ test("Classic introduces specials in stages and keeps the daily board plain", ()
       b.level = level;
       b.startLevel();
       const kinds = b.specials.flat();
-      const rocks = b.cells().filter((p) => p.color === ROCK);
+      const rocks = b.cells().filter((p) => p.color === ROCK && b.specials[p.r][p.c] !== "anchor");
       assert.equal(kinds.includes("burst"), level >= 3);
       assert.equal(kinds.includes("bolt"), level >= 11);
       assert.equal(kinds.includes("ice"), level >= 16);
