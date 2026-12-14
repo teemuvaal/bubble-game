@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="ocean" x2=".28" y2="1">
+      <stop stop-color="#00d9eb"/><stop offset=".44" stop-color="#0677c7"/><stop offset="1" stop-color="#081963"/>
+    </linearGradient>
+    <radialGradient id="pink" cx=".32" cy=".2" r=".86">
+      <stop stop-color="#ffc0e4"/><stop offset=".31" stop-color="#ff448d"/><stop offset=".8" stop-color="#cb004e"/><stop offset="1" stop-color="#ff76b5"/>
+    </radialGradient>
+    <radialGradient id="green" cx=".32" cy=".2" r=".86">
+      <stop stop-color="#fdffb8"/><stop offset=".36" stop-color="#7af347"/><stop offset=".8" stop-color="#03aa6c"/><stop offset="1" stop-color="#93ff9d"/>
+    </radialGradient>
+    <radialGradient id="gold" cx=".32" cy=".2" r=".86">
+      <stop stop-color="#ffffcd"/><stop offset=".32" stop-color="#ffe63b"/><stop offset=".82" stop-color="#f97904"/><stop offset="1" stop-color="#ffe637"/>
+    </radialGradient>
+    <g id="shine" fill="white">
+      <ellipse cx="-36" cy="-52" rx="29" ry="15" transform="rotate(-32 -36 -52)"/>
+      <circle cx="-69" cy="-17" r="7"/>
+      <path d="M25 81Q66 69 77 35" fill="none" stroke="#fff9" stroke-width="7" stroke-linecap="round"/>
+    </g>
+    <path id="glint" d="M0 -34Q6 -4 30 0Q5 6 0 34Q-5 5 -30 0Q-5 -4 0 -34Z" fill="#ffffcf"/>
+  </defs>
+  <path fill="url(#ocean)" d="M0 0h512v512H0z"/>
+  <path fill="#8afaff" opacity=".16" d="M40 0h133l120 410ZM256 0h54l-36 374ZM463 0h49v90L300 390Z"/>
+  <g fill="#79e9ff44" stroke="#82faff99" stroke-width="4">
+    <circle cx="80" cy="199" r="23"/><circle cx="389" cy="93" r="14"/><circle cx="54" cy="402" r="34"/><circle cx="448" cy="344" r="21"/>
+  </g>
+  <g stroke="#092060" stroke-width="13">
+    <circle cx="246" cy="180" r="110" fill="url(#pink)"/>
+    <circle cx="336" cy="295" r="100" fill="url(#green)"/>
+    <circle cx="190" cy="330" r="114" fill="url(#gold)"/>
+  </g>
+  <use href="#shine" transform="translate(246 180) scale(1.1)"/>
+  <use href="#shine" transform="translate(336 295)"/>
+  <use href="#shine" transform="translate(190 330) scale(1.14)"/>
+  <use href="#glint" transform="translate(263 249) scale(1.56)"/>
+  <use href="#glint" transform="translate(376 146)"/>
+  <use href="#glint" transform="translate(107 146) scale(.8)"/>
+  <use href="#glint" transform="translate(321 405) scale(.72)"/>
+</svg>

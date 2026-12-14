@@ -5,8 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#034680" />
     <title>Bubble Popper</title>
-    <link rel="icon" href="assets/shell.webp" />
-    <link rel="stylesheet" href="styles.css?v=13" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="assets/icon.svg" />
+    <link rel="apple-touch-icon" href="assets/icon-180.png" />
+    <link rel="stylesheet" href="styles.css?v=14" />
   </head>
   <body>
     <main>
@@ -16,7 +18,10 @@
           <button class="stat" id="levelMenu" title="Dive map" aria-haspopup="dialog">
             <span id="levelLabel">Level</span><strong id="level">1</strong>
           </button>
-          <div class="stat"><span>Score</span><strong id="score">0</strong></div>
+          <button class="stat" id="profileButton" aria-haspopup="dialog" title="My profile">
+            <span>Score <b aria-hidden="true">★</b></span
+            ><strong id="score">0</strong>
+          </button>
           <div class="stat" id="comboStat">
             <span id="comboLabel">Combo</span><strong id="combo">×1</strong><i id="heat"></i>
           </div>
@@ -122,6 +127,7 @@
           </button>
         </div>
         <div role="status" id="notice"></div>
+        <div role="status" id="rewardToast" hidden></div>
         <button id="world" aria-haspopup="dialog" title="Open dive map">
           <svg
             viewBox="0 0 24 24"
@@ -143,6 +149,56 @@
       <div id="stars" hidden></div>
       <p id="summary"></p>
       <p id="achievement" hidden></p>
+      <section id="profile" hidden>
+        <div id="profileTabs" aria-label="Profile sections">
+          <button data-section="medals">Badges</button>
+          <button data-section="styles">Styles</button>
+          <button data-section="settings">Settings</button>
+        </div>
+        <div id="profileBody">
+          <section id="rankCard">
+            <div id="rankSeal"></div>
+            <div>
+              <strong id="rankName"></strong>
+              <span id="playerTitle"></span>
+              <progress id="xpMeter" aria-label="Progress to next rank"></progress>
+              <small id="rankGoal"></small>
+            </div>
+          </section>
+          <section id="medals">
+            <p id="earnedCount"></p>
+            <div id="medalList"></div>
+            <details>
+              <summary>How to earn XP</summary>
+              Earn 2 XP per match and 3 extra for a bank in Classic and Daily. Each new Classic star adds 40
+              XP and each skill star adds 60. Your first Daily clear each day earns 50 XP. Practice levels are
+              unranked.
+            </details>
+          </section>
+          <section id="styles" hidden>
+            <p class="caption">Equip a reward and its title separately. Styles only change how you look.</p>
+            <div id="styleList"></div>
+          </section>
+          <section id="settings" hidden>
+            <label
+              >Player name
+              <input id="nickname" type="text" maxlength="16" placeholder="Diver" autocomplete="nickname"
+            /></label>
+            <label id="vibrateRow"><input type="checkbox" id="vibrate" /> Haptic feedback</label>
+            <button id="fullscreen">Enter fullscreen</button>
+            <section id="appInfo">
+              <strong>Play anywhere</strong>
+              <p id="offlineStatus" role="status">Preparing offline play…</p>
+              <button id="install" hidden>Install Bubble Popper</button>
+              <p id="installHint"></p>
+              <p>
+                Progress, styles and interrupted runs are saved in this browser. Shared scores need a
+                connection.
+              </p>
+            </section>
+          </section>
+        </div>
+      </section>
       <div id="mapTabs" hidden>
         <button id="worldTab">Worlds</button>
         <button id="skillTab">Skill challenges</button>
@@ -174,10 +230,14 @@
         <button data-tab="records">My records</button>
       </div>
       <section id="records" hidden>
+        <button id="recordProfile">My profile &amp; rewards</button>
         <dl id="recordList"></dl>
         <p class="caption">Saved in this browser</p>
       </section>
       <section id="rules" hidden>
+        <p>
+          <b>My profile.</b> Tap your score to see achievements, equip styles and find offline play settings.
+        </p>
         <p>
           <b>Match 3 or more</b> of one color. Drag to aim and release to shoot. The ring marks the landing
           spot. Tap Next to swap.
@@ -228,6 +288,7 @@
       <div class="choices">
         <button id="primary"></button>
         <button id="openMap" hidden>Dive map</button>
+        <button id="openProfile" hidden>My profile</button>
         <button id="restart">Restart run</button>
         <button id="classic" hidden>Back to classic</button>
       </div>
@@ -237,8 +298,9 @@
         <button id="archive" hidden>View earlier scores</button>
       </section>
     </dialog>
-    <script src="engine.js?v=13"></script>
-    <script src="records.js?v=13"></script>
-    <script src="game.js?v=13"></script>
+    <script src="engine.js?v=14"></script>
+    <script src="records.js?v=14"></script>
+    <script src="profile.js?v=14"></script>
+    <script src="game.js?v=14"></script>
   </body>
 </html>

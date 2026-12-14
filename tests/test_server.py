@@ -49,6 +49,19 @@ class Scores(unittest.TestCase):
         self.assertEqual(int(header.split()[1]),expected, data)
         return json.loads(data) if "application/json" in header.decode() else data
 
+    def test_offline_app_shell_and_install_icons_are_public(self):
+        manifest = json.loads(self.request("/manifest.webmanifest"))
+        self.assertEqual(manifest["display"], "standalone")
+        for icon in manifest["icons"]:
+            data = self.request("/" + icon["src"])
+            self.assertTrue(data.startswith(b"\x89PNG"))
+            width = int.from_bytes(data[16:20], "big")
+            height = int.from_bytes(data[20:24], "big")
+            self.assertEqual(icon["sizes"], f"{width}x{height}")
+        self.assertIn(b"cache.addAll", self.request("/sw.js"))
+        self.assertIn(b"BubbleProfile", self.request("/profile.js"))
+        self.assertIn(b"manifest.webmanifest", self.request("/?profile"))
+
     def test_old_scores_only_appear_in_archive(self):
         with closing(sqlite3.connect(server.DB_PATH)) as db, db:
             db.execute("INSERT INTO highscores (name,score,level,clears,shots) VALUES ('Old',999999,9,8,90)")

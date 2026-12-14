@@ -619,8 +619,96 @@ const BubbleGame = (() => {
     }
   }
 
+  // Server verification and interrupted games use exactly the same input replay.
+  function replay(board, moves) {
+    const { day } = board;
+    let bonus = 0;
+    for (const move of moves) {
+      if (board.over || ((day || board.practice) && board.cleared)) return null;
+      if (board.cleared) {
+        board.level++;
+        board.startLevel();
+      }
+      if (!Array.isArray(move) || move.length !== (day ? 2 : 3) || !move.every(Number.isSafeInteger))
+        return null;
+      const [code, swap, height] = move;
+      if (Math.abs(code) > AIM_STEPS || (swap !== 0 && swap !== 1)) return null;
+      if (!day) {
+        if (height < 20000 || height > 100000) return null;
+        board.origin.y = height / 1000;
+      }
+      if (swap) board.swap();
+      bonus = board.resolve(board.trace(aimAngle(code))).bonus;
+    }
+    return bonus;
+  }
+
+  function checkpoint(board, aim) {
+    return {
+      cols: board.cols,
+      day: board.day,
+      skill: board.skill?.id,
+      practice: board.practice && !board.skill ? board.level : 0,
+      level: board.level,
+      score: board.score,
+      moves: board.history,
+      swapped: board.swapped,
+      previousBest: board.previousBest,
+      aim
+    };
+  }
+
+  // Restore the Classic root first, then optional practice and Daily layers.
+  // Expired or damaged layers never invalidate a usable run underneath.
+  function recover(raw, today) {
+    const runs = [];
+    try {
+      const save = JSON.parse(raw);
+      if (save?.version !== 1 || !Array.isArray(save.runs)) return runs;
+      for (const entry of save.runs.slice(0, 3)) {
+        const { cols, day, skill, practice, level, score, moves, swapped, previousBest, aim } = entry;
+        const puzzle = skills.find((s) => s.id === skill);
+        if (skill && !puzzle) break;
+        if (!runs.length && (day || skill || practice)) break;
+        if (runs.length && !day && !(runs.length === 1 && (skill || practice))) break;
+        if (day && (day !== today || cols !== DAILY_COLS || practice || skill)) break;
+        if (!day && ![9, 15].includes(cols)) break;
+        if (!Array.isArray(moves) || moves.length > (day ? DAILY_SHOTS : (puzzle?.limit ?? 5000))) break;
+        const board = new Board(cols, day, puzzle);
+        if (practice) {
+          if (puzzle || !Number.isInteger(practice) || practice < 1 || practice > 25) break;
+          board.practice = true;
+          board.level = practice;
+          board.startLevel();
+        }
+        let bonus = replay(board, moves);
+        if (bonus === null) break;
+        if (!board.practice && !day && board.cleared && level === board.level + 1) {
+          board.level++;
+          board.startLevel();
+          bonus = 0;
+        }
+        if (board.level !== level || board.score !== score) break;
+        if (swapped) board.swap();
+        board.previousBest = previousBest;
+        runs.push({
+          board,
+          bonus,
+          aim: Number.isFinite(aim) ? clamp(aim, -Math.PI + MARGIN, -MARGIN) : -Math.PI / 2
+        });
+        if (day || board.cleared || board.over) break;
+      }
+    } catch {
+      /* Leave an unreadable save behind and allow a fresh start. */
+    }
+    return runs;
+  }
+
   return {
     Board,
+    replay,
+    checkpoint,
+    recover,
     skills,
     bosses,
     FEVER,

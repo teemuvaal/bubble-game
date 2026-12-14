@@ -1,5 +1,7 @@
 # Bubble Popper artwork
 
+The install icon is an original vector drawing in [icon.svg](assets/icon.svg). The app uses PNG exports at 180, 192 and 512 pixels. Cosmetic rewards are drawn directly in Canvas.
+
 The five boss portraits are original vector drawings in [crab.svg](assets/crab.svg), [puffer.svg](assets/puffer.svg), [jelly.svg](assets/jelly.svg), [narwhal.svg](assets/narwhal.svg) and [kraken.svg](assets/kraken.svg). The game renders the anchors, fish, hearts and challenge previews with Canvas.
 
 ## Backgrounds, logo and launcher

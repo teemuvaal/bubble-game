@@ -1399,3 +1399,367 @@ dialog[data-view="map"] .choices button {
     bottom: -2px;
   }
 }
+
+/* Player profile */
+#profileButton {
+  background: none;
+  padding: 0;
+  box-shadow: none;
+  border: 0;
+  border-left: 1px solid #77dcff52;
+  border-radius: 0;
+  text-shadow: inherit;
+}
+#profileButton b {
+  color: #ffd75a;
+}
+#profileButton.rewardReady b {
+  color: white;
+  text-shadow:
+    0 0 5px #ffe364,
+    0 0 10px #ff8e00;
+}
+#rewardToast {
+  position: absolute;
+  bottom: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  border-radius: 24px;
+  padding: 6px 15px;
+  border: 1px solid #fff4b7;
+  background: linear-gradient(#fff89c, #ffc33e);
+  color: #583101;
+  box-shadow: 0 3px 8px #08185799;
+  font-size: clamp(12px, 1.8vh, 19px);
+  text-align: center;
+  font-weight: 1000;
+  pointer-events: none;
+}
+#recordProfile {
+  margin-top: 12px;
+  padding: 8px 18px;
+  font-size: 14px;
+}
+dialog[data-view="profile"] {
+  width: min(510px, 95vw);
+  padding: 16px;
+}
+#profile {
+  min-height: 0;
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+#profileTabs {
+  display: flex;
+  padding: 4px;
+  gap: 4px;
+  margin-bottom: 10px;
+  background: #012457b5;
+  border-radius: 24px;
+}
+#profileTabs button {
+  flex: 1;
+  background: none;
+  padding: 7px 0;
+  border: none;
+  box-shadow: none;
+  color: #b8f5ff;
+  font-size: clamp(13px, 3vw, 16px);
+}
+#profileTabs button[aria-pressed="true"] {
+  background: linear-gradient(#30bce1, #0577be);
+  color: white;
+  box-shadow:
+    inset 0 0 0 1px #98f6ff,
+    0 2px 3px #011b55;
+}
+#profileBody {
+  overflow: auto;
+  scrollbar-color: #66cded transparent;
+  scrollbar-width: thin;
+  text-align: left;
+  padding: 3px;
+  overscroll-behavior: contain;
+}
+#rankCard {
+  display: grid;
+  align-items: center;
+  grid-template-columns: min(17vw, 80px) 1fr;
+  gap: 14px;
+  padding: 12px;
+  background:
+    linear-gradient(90deg, #16094777, #150f4ac9),
+    url("assets/gardens.webp") 22% 64% / cover;
+  border: 1px solid #bcaffd;
+  border-radius: 18px;
+  text-shadow: 0 2px #071547;
+}
+#rankSeal {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 4px solid #ffdc65;
+  border-radius: 50%;
+  font-size: clamp(24px, 6vw, 36px);
+  font-weight: 1000;
+  color: #fff9b0;
+  background: radial-gradient(circle at 45% 25%, #ab8aff, #5929b4 60%, #311263);
+  box-shadow:
+    inset 0 0 0 3px #fff5,
+    0 3px 0 #b86917,
+    0 0 16px #f4c95c80;
+}
+#rankName,
+#playerTitle,
+#rankGoal {
+  display: block;
+}
+#rankName {
+  font-size: clamp(16px, 4vw, 20px);
+  color: #fff394;
+  overflow-wrap: anywhere;
+}
+#playerTitle {
+  font-size: 14px;
+  color: #dcfcff;
+}
+#rankGoal {
+  font-size: 12px;
+}
+#xpMeter {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 10px;
+  margin: 7px 0;
+  border: 1px solid #96cbf6aa;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #001540;
+}
+#xpMeter::-webkit-progress-bar {
+  background: #001540;
+}
+#xpMeter::-webkit-progress-value {
+  background: linear-gradient(#fff692, #ffb81e);
+  border-radius: 16px;
+}
+#xpMeter::-moz-progress-bar {
+  background: #ffdf60;
+}
+#earnedCount {
+  text-align: center;
+  color: #b2efff;
+  font-size: 13px;
+}
+#medalList {
+  display: grid;
+  gap: 7px;
+}
+#medalList article {
+  display: grid;
+  grid-template-columns: 40px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid #669bd37a;
+  border-radius: 14px;
+  background: #041d4d85;
+  font-size: 13px;
+  color: #b6dffc;
+}
+#medalList i {
+  display: grid;
+  place-items: center;
+  font: 900 23px/1 system-ui;
+  aspect-ratio: 1;
+  border: 2px solid #729ecb;
+  border-radius: 50%;
+  color: #a0c8ed;
+  background: linear-gradient(#377db6, #123269);
+}
+#medalList .earned {
+  background: linear-gradient(120deg, #09598b, #143077);
+  border-color: #ffd46eac;
+}
+#medalList .earned i {
+  background: linear-gradient(#fff89b, #ffa328);
+  color: #894603;
+  border-color: #fff1b1;
+  box-shadow:
+    0 2px #bc6118,
+    0 0 10px #ffc92850;
+}
+#medalList strong,
+#medalList small {
+  display: block;
+}
+#medalList strong {
+  color: #fff;
+  font-size: 16px;
+  font-weight: 1000;
+}
+#medalList small {
+  color: #a7efff;
+  font-size: 12px;
+}
+#medalList .earned b,
+#medalList .earned small {
+  color: #ffdf6e;
+}
+#medalList .earned b {
+  font-size: 21px;
+}
+#profile details {
+  font-size: 14px;
+  color: #b1e6ff;
+  margin: 12px 0;
+}
+#profile summary {
+  color: white;
+  cursor: pointer;
+}
+#styleList h3 {
+  font-size: 16px;
+  margin: 12px 0 6px;
+}
+#styleList > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(71px, 1fr));
+  gap: 7px;
+  padding: 3px;
+}
+#styleList button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 5px 1px 8px;
+  font-size: 12px;
+  border-radius: 14px;
+  border: 1px solid #6fa7ec;
+  background: #062153;
+}
+#styleList button:disabled {
+  opacity: 1;
+  background: #0a2b58;
+  color: #bde1f6;
+  border-color: #5483af;
+}
+#styleList button:disabled canvas {
+  opacity: 0.55;
+}
+#styleList small {
+  color: #a9c2e5;
+  font-size: 10px;
+}
+#styleList canvas {
+  width: 100%;
+  max-width: 84px;
+}
+#styleList [aria-pressed="true"] {
+  color: #ffed9d;
+  box-shadow: inset 0 0 0 2px #ffd958;
+  background: #0e5591;
+  border-color: #ffefaf;
+}
+#styleList select,
+#nickname {
+  background: #052358;
+  color: white;
+  font: inherit;
+  border: 1px solid #93dafa;
+  padding: 8px 12px;
+  border-radius: 12px;
+  width: 100%;
+  min-width: 0;
+  user-select: text;
+}
+#settings label {
+  margin: 8px 2px 16px;
+  justify-content: space-between;
+  color: #fff;
+  gap: 10px;
+}
+#nickname {
+  width: 55%;
+}
+#nickname::placeholder {
+  color: #a2d9fa;
+}
+#settings #vibrateRow {
+  justify-content: flex-start;
+}
+#vibrate {
+  width: 22px;
+  height: 22px;
+}
+#settings button {
+  font-size: 14px;
+  padding: 10px 16px;
+}
+#appInfo {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 18px;
+  background: #011a42a6;
+  color: #b5edff;
+  font-size: 14px;
+}
+#appInfo strong {
+  color: #ffdf57;
+  font-size: 17px;
+}
+#appInfo p {
+  margin: 8px 0;
+}
+#offlineStatus {
+  color: white;
+}
+#install {
+  background: #ffdf57;
+  color: #513405;
+}
+dialog[data-view="profile"] .choices {
+  margin-top: 10px;
+}
+@media (max-width: 380px), (max-height: 480px) {
+  dialog[data-view="profile"] {
+    padding: 10px;
+  }
+  #rankCard {
+    gap: 9px;
+    padding: 9px;
+  }
+  #playerTitle,
+  #earnedCount {
+    font-size: 12px;
+  }
+  #medalList article {
+    padding: 8px;
+    gap: 7px;
+  }
+  #profileTabs {
+    margin-bottom: 5px;
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .choices:has(#openProfile:not([hidden])) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, 1fr);
+  }
+  #rewardToast {
+    left: 2%;
+    transform: none;
+    bottom: 15%;
+    max-width: 26%;
+  }
+  #styles .caption {
+    display: none;
+  }
+  #styleList h3 {
+    margin-top: 0;
+  }
+}

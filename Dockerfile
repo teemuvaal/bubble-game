@@ -9,7 +9,7 @@ ENV PYTHONUNBUFFERED=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends nodejs && rm -rf /var/lib/apt/lists/*
 
-COPY index.html styles.css engine.js game.js records.js verify.js server.py README.md ./
+COPY index.html styles.css engine.js game.js records.js profile.js verify.js server.py README.md manifest.webmanifest sw.js ./
 COPY assets ./assets
 
 RUN mkdir -p /app/data \

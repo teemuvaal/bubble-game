@@ -18,10 +18,14 @@ ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
 DB_PATH = DATA_DIR / "highscores.sqlite3"
 
-PUBLIC_FILES = {ROOT / f for f in ("index.html", "styles.css", "engine.js", "records.js", "game.js")}
+PUBLIC_FILES = {ROOT / f for f in (
+    "index.html", "styles.css", "engine.js", "records.js", "profile.js", "game.js",
+    "manifest.webmanifest", "sw.js"
+)}
 REPLAY_SLOTS = threading.BoundedSemaphore(2)
 
 CONTENT_TYPES = {
+    ".webmanifest": "application/manifest+json",
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",

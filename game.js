@@ -50,6 +50,27 @@
     );
   write("bubblePlayer", player);
   const suspended = [];
+  function saveRun() {
+    if (!suspended.length && !board.shots && !board.swapped) {
+      write("bubbleRun", "null");
+      return;
+    }
+    const runs = [...suspended, { board, aim }].map((run) => BubbleGame.checkpoint(run.board, run.aim));
+    write("bubbleRun", JSON.stringify({ version: 1, runs }));
+  }
+
+  function resumeRun() {
+    const runs = BubbleGame.recover(read("bubbleRun"), today());
+    if (!runs.length) return false;
+    ({ board, aim, bonus } = runs.pop());
+    for (const run of runs) {
+      suspended.push({ ...run, flight: null, effects: [], rise: 0, kick: 0, lastBadges: [] });
+    }
+    showWorld();
+    resize();
+    hud();
+    return !!(board.shots || board.swapped || board.practice || board.day);
+  }
   let shareResult,
     listRequest = 0,
     lastBadges = [];
@@ -132,7 +153,7 @@
   }
 
   // Pre-render the layers of glass once. A full board is then just sprite blits.
-  function sprite([, light, base, mid, dark, rim]) {
+  function sprite([, light, base, mid, dark, rim], finish) {
     const image = document.createElement("canvas");
     image.width = image.height = 192;
     const g = image.getContext("2d");
@@ -169,9 +190,48 @@
     g.fill();
     circle(g, -0.68, -0.243, 0.078, "#ffffffdc");
     circle(g, 0.42, 0.63, 0.048, "#ffffffbf");
+    if (finish === "pop") {
+      for (const size of [0.74, 0.85]) circle(g, 0, 0, size, null, "#d4ffffc9", 0.044);
+      circle(g, 0.54, -0.54, 0.085, "#fff");
+    } else if (finish === "perfect") {
+      for (let i = 0; i < 8; i++) {
+        g.rotate(tau / 8);
+        g.fillStyle = i % 2 ? "#ffffff50" : "#18124524";
+        g.fill(new Path2D("M0 -.98L.693 -.693L.37 -.37L0 -.52Z"));
+      }
+      circle(g, 0, 0, 0.54, null, "#ffffff85", 0.035);
+    } else if (finish === "combo") {
+      g.fillStyle = "#fffed6";
+      for (const [x, y, size] of [
+        [0.46, -0.48, 0.21],
+        [-0.47, 0.38, 0.16],
+        [0.27, 0.62, 0.11]
+      ]) {
+        g.save();
+        g.translate(x, y);
+        g.scale(size, size);
+        g.fill(new Path2D("M0 -1Q.12 -.1 1 0Q.12 .1 0 1Q-.12 .1 -1 0Q-.12 -.1 0 -1"));
+        g.restore();
+      }
+      arc(0.86, 0.2, 2.4, 0.065, "#fbdfff");
+    } else if (finish === "stars") {
+      circle(g, 0, 0, 0.91, null, "#ffdd52", 0.105);
+      for (let i = 0; i < 12; i++) {
+        g.rotate(tau / 12);
+        circle(g, 0, 0.78, 0.055, "#fff3a1");
+      }
+    }
     return image;
   }
-  const sprites = palette.map(sprite);
+  const finishes = new Map();
+  function sprites(id) {
+    if (!finishes.has(id))
+      finishes.set(
+        id,
+        palette.map((color) => sprite(color, id))
+      );
+    return finishes.get(id);
+  }
   const stone = new Path2D("M-.98 -.11L-.58 -.82L.22 -.98L.86 -.54L.98 .27L.45 .89L-.41 .95L-.9 .5Z");
   const facets = [
     ["#ccdef3", "M-.98 -.11L-.58 -.82L.22 -.98L.52 -.44L-.41 -.26Z"],
@@ -265,7 +325,8 @@
       return;
     }
     const side = radius * 1.045;
-    g.drawImage(sprites[color], x - side, y - side, side * 2, side * 2);
+    const finish = color === PEARL ? "" : profile.equipped.bubbles;
+    g.drawImage(sprites(finish)[color], x - side, y - side, side * 2, side * 2);
     if ($("symbols").checked || color === PEARL) {
       g.font = "900 " + radius * 1.02 + "px sans-serif";
       g.textAlign = "center";
@@ -364,6 +425,7 @@
     $("level").style.color =
       (board.day && board.shotsLeft <= 5) || (board.skill && board.shotsLeft <= 1) ? "#ffac7b" : "";
     $("score").textContent = format(board.score);
+    $("profileButton").setAttribute("aria-label", "Score " + format(board.score) + " · My profile");
     $("score").classList.toggle("long", board.score >= 100000);
     $("combo").textContent = "×" + board.multiplier;
     $("combo").classList.toggle("hot", board.multiplier > 1);
@@ -678,6 +740,94 @@
     }
   }
 
+  const wings = {
+    scout: new Path2D("M0 1.53Q-1.6 1.7 -2.72 -.95L-1.48 -.35L-1.69 -1.6L-.7 -.79L0 -1.69Z"),
+    daily: new Path2D("M0 -1.35C-1.3 -1.24 -1.9 -1.42 -3.13 -.53C-1.8 -.62 -2.8 1.2 -1.26 1.08L0 1.6Z"),
+    kraken: new Path2D(
+      "M0 -1.38C-1.6 -1.6 -2.04 .64 -2.41 -.41Q-2.58 -.87 -2 -.93C-3.54 -1.6 -3.03 .65 -2.02 .55Q-2.65 1.14 -2.79 .69Q-2.8 1.78 -1.31 1.23L0 1.62Z"
+    )
+  };
+  function launcher(g, id) {
+    if (!id) {
+      if (shell.naturalWidth) g.drawImage(shell, -2.62, -1.62, 5.24, 3.38);
+      return;
+    }
+    const [top, middle, base] = {
+      scout: ["#ffffb3", "#ffac20", "#b13a0b"],
+      daily: ["#c0fffd", "#29cefa", "#093795"],
+      kraken: ["#ffc0ff", "#b74bff", "#431077"]
+    }[id];
+    const gradient = g.createLinearGradient(0, -1.44, 0, 1.66);
+    gradient.addColorStop(0, top);
+    gradient.addColorStop(0.52, middle);
+    gradient.addColorStop(1, base);
+    g.save();
+    g.lineJoin = "round";
+    for (let i = 0; i < 2; i++) {
+      g.scale(-1, 1);
+      g.lineWidth = 0.11;
+      g.strokeStyle = top;
+      g.fillStyle = gradient;
+      g.fill(wings[id]);
+      g.stroke(wings[id]);
+      for (let j = 0; j < 3; j++) circle(g, -1.3 - 0.22 * j, 0.84 - 0.26 * j, 0.082, top);
+    }
+    circle(g, 0, 0, 1.42, gradient, top, 0.06);
+    circle(g, 0, 1.34, 0.23, "#38f0ff", top, 0.09);
+    g.restore();
+  }
+  const starParticle = new Path2D("M0 -1L.24 -.31L.98 0L.24 .31L0 1L-.24 .31L-.98 0L-.24 -.31Z");
+  function particle(g, id, x, y, size, color, age) {
+    if (!id) return circle(g, x, y, size, color);
+    if (id === "skill") return circle(g, x, y, size * 1.6, "#97edff66", "#ceffff", size * 0.32);
+    g.save();
+    g.translate(x, y);
+    g.scale(size, size);
+    g.rotate(age * 8);
+    if (id === "fever") {
+      g.scale(2, 2);
+      g.fillStyle = "#fff38d";
+      g.fill(starParticle);
+    } else {
+      g.fillStyle = ["#ff699f", "#6efcff", "#ffed6b", "#8dff8d"][Math.floor(Math.abs(x * 7 + y)) % 4];
+      g.fillRect(-0.85, -1.6, 1.7, 3.2);
+    }
+    g.restore();
+  }
+  function preview(sample, slot, id) {
+    const g = sample.getContext("2d");
+    g.translate(72, 46);
+    g.scale(22, 22);
+    if (slot === "launcher") {
+      launcher(g, id);
+      g.drawImage(sprites(profile.equipped.bubbles)[0], -1.23, -1.23, 2.46, 2.46);
+    } else if (slot === "bubbles") {
+      g.drawImage(sprites(id)[1], -0.36, -1.5, 3.15, 3.15);
+      g.drawImage(sprites(id)[0], -2.82, -1.7, 3.4, 3.4);
+    } else {
+      for (let i = 0; i < 11; i++)
+        particle(
+          g,
+          id,
+          Math.cos(i * 2.4) * 2.22,
+          Math.sin(i * 2.4) * (i % 2 ? 0.75 : 1.55),
+          0.26,
+          i % 2 ? "#fff" : "#66edff",
+          i
+        );
+    }
+  }
+  const profile = BubbleProfile.create({
+    records,
+    read,
+    write,
+    preview,
+    redraw() {
+      dirty = true;
+      refreshDock();
+    }
+  });
+
   function drawLauncher() {
     const { x, y } = board.origin;
     const k = view.size / view.scale;
@@ -691,7 +841,10 @@
       glow.addColorStop(1, "#ff445000");
       circle(ctx, 0, 0, 3.8, glow);
     }
-    if (shell.naturalWidth) ctx.drawImage(shell, -2.62, -1.62 + kick * 0.22, 5.24, 3.38);
+    ctx.save();
+    ctx.translate(0, kick * 0.22);
+    launcher(ctx, profile.equipped.launcher);
+    ctx.restore();
     if (!flight) {
       circle(ctx, 0, 0.02, 1.26, "#2e1059aa", "#fff5d5", 0.065);
       bubble(ctx, 0, 0, 1.2, board.current);
@@ -718,7 +871,16 @@
   function impact(shot) {
     const { drops, points, rows, earned, bonus: extra, damage, attack } = board.resolve(shot);
     lastBadges = BubbleRecords.update(records, board, shot);
-    if (!board.practice || (board.skill && board.cleared)) write("bubbleRecords", JSON.stringify(records));
+    if (!board.practice || (board.skill && board.cleared)) {
+      write("bubbleRecords", JSON.stringify(records));
+      const unlocked = profile.update();
+      if (unlocked.length) {
+        if (board.cleared || board.over) lastBadges.unshift(...unlocked);
+        tone(784, 1175, 0.18, 0.26);
+      }
+    }
+    saveRun();
+    if (points) profile.vibrate(board.cleared ? 38 : damage ? 28 : 12);
     guide = flight = null;
     const huge = !shot.fault && shot.pops.length + drops.length >= 10;
     const dramatic = huge && !reduced.matches;
@@ -871,7 +1033,7 @@
         if (p.kind === "drop" && (p.mark === "fish" || p.mark === "anchor"))
           mark(ctx, x, y, 0.96, p.mark, false);
         else if (p.kind === "drop") bubble(ctx, x, y, 0.96, p.color);
-        else circle(ctx, x, y, 0.16 * remaining, p.color);
+        else particle(ctx, profile.equipped.sparks, x, y, 0.16 * remaining, p.color, t);
       }
     }
     ctx.restore();
@@ -925,6 +1087,7 @@
     if (!ready()) return;
     unlockAudio();
     board.swap();
+    saveRun();
     guide = null;
     dirty = true;
     refreshDock();
@@ -1120,6 +1283,7 @@
       clear: daily ? "Daily clear!" : "Level " + board.level + " clear!",
       pause: daily ? "Daily paused" : board.practice ? "Practice paused" : "Paused",
       map: "Dive map",
+      profile: "My profile",
       help: "How to play",
       scores: "Scoreboard",
       daily: "Daily challenge"
@@ -1135,6 +1299,12 @@
     $("close").hidden = final;
     $("stars").hidden = kind !== "clear";
     $("rules").hidden = kind !== "help";
+    $("profile").hidden = kind !== "profile";
+    if (kind === "profile") profile.open();
+    $("openProfile").hidden = kind !== "pause" && !(kind === "clear" && !daily);
+    $("openProfile").textContent = $("profileButton").classList.contains("rewardReady")
+      ? "★ New rewards"
+      : "My profile";
     if (kind === "help") showLegend();
     $("mapTabs").hidden = $("mapView").hidden = kind !== "map";
     if (kind === "map") showMap(skillView);
@@ -1194,7 +1364,7 @@
         format(board.score) +
         " points\n" +
         board.shots +
-        " shots · Best streak " +
+        (board.shots === 1 ? " shot · Best streak " : " shots · Best streak ") +
         board.bestStreak;
     }
     if (board.skill && (final || kind === "pause")) {
@@ -1207,6 +1377,7 @@
             : board.skill.goal));
     }
     const awards = [...lastBadges];
+    if (profile.equipped.title && final) awards.unshift(profile.title());
     if (board.boss && board.cleared) awards.push("All " + board.boss.hp + " anchors dropped");
     if (board.practice && !board.skill) awards.push("Practice · " + worlds[worldIndex(board.level)].name);
     if (board.cleared && !board.misses && !board.tides && !board.skill) awards.push("Perfect clear!");
@@ -1235,7 +1406,8 @@
           ? "Play from start"
           : "Next challenge"
         : "Retry";
-    if (kind === "map" && (board.cleared || board.over)) $("primary").textContent = "Back to results";
+    if ((kind === "map" || kind === "profile") && (board.cleared || board.over))
+      $("primary").textContent = "Back to results";
     $("restart").hidden = kind !== "pause" && !(board.skill && kind === "clear");
     $("restart").textContent = daily
       ? "Restart daily"
@@ -1272,10 +1444,11 @@
     }
   }
   function closePanel() {
-    const backToResult = panel === "map" && (board.cleared || board.over);
+    const backToResult = (panel === "map" || panel === "profile") && (board.cleared || board.over);
     listRequest++;
     panel = null;
     dialog.close();
+    saveRun();
     if (backToResult) return openPanel(board.cleared ? "clear" : "over");
     canvas.focus({ preventScroll: true });
   }
@@ -1374,6 +1547,11 @@
     suspended.push({ board, aim, flight, effects, rise, kick, lastBadges });
   }
   $("daily").onclick = () => openPanel("daily");
+  $("profileButton").onclick = () => openPanel("profile");
+  $("recordProfile").onclick = $("openProfile").onclick = () => {
+    closePanel();
+    openPanel("profile");
+  };
   $("skills").onclick = () => openPanel("map", true);
   $("skillTab").onclick = () => showMap(true);
   $("worldTab").onclick = () => showMap(false);
@@ -1432,6 +1610,7 @@
   };
   $("retry").onclick = () => {
     start(false, "", 0, board.skill);
+    saveRun();
     canvas.focus({ preventScroll: true });
   };
   $("restart").onclick = () => {
@@ -1455,12 +1634,22 @@
     keys.clear();
     pointer = null;
   });
-  start();
-  if (new URLSearchParams(location.search).has("daily")) openPanel("daily");
+  const resumed = resumeRun();
+  if (!board) start();
+  const params = new URLSearchParams(location.search);
+  if (board.cleared || board.over) openPanel(board.cleared ? "clear" : "over");
+  else if (params.has("daily") && !board.day) openPanel("daily");
   else {
-    const params = new URLSearchParams(location.search);
-    if (params.has("skills")) openPanel("map", true);
-    else if (params.has("map")) openPanel("map");
+    if (params.has("profile")) openPanel("profile");
+    else if (!board.day && params.has("skills") && !board.skill) openPanel("map", true);
+    else if (!board.day && params.has("map") && !board.practice) openPanel("map");
+    else if (resumed) {
+      openPanel("pause");
+      $("title").textContent = "Welcome back!";
+      $("primary").textContent =
+        "Resume " +
+        (board.day ? "Daily" : board.skill ? "challenge" : board.practice ? "practice" : "Classic");
+    }
     syncDay();
   }
   new ResizeObserver(resize).observe(canvas);

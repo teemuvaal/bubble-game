@@ -22,6 +22,28 @@ Misses fill the tide meter. When it fills, a new row pushes the board toward the
 
 Classic runs start with nine columns on narrow screens and fifteen on wide screens. Rotating or resizing preserves the current puzzle. Restart from the pause menu to play the same opening on the same board size. Board generation and the shot queue are deterministic for the same sequence of moves.
 
+## Profile and rewards
+
+Tap the score or open `/?profile` to see your rank, XP and ten achievements. Each badge unlocks a title and a cosmetic. In **Styles**, choose a bubble finish, launcher, particle effect and title independently. Your choices leave aim, collision, shot order and scores unchanged.
+
+| Action | XP |
+| --- | ---: |
+| Make a match in Classic or Daily | 2 |
+| Bank that shot | +3 |
+| Earn a new Classic star | 40 |
+| Earn a new skill star | 60 |
+| Clear the Daily for the first time that day | 50 |
+
+Eight ranks run from Reef Rookie to Reef Legend. Existing local records count toward progress. When earlier versions have no total match count, the game uses the larger of successful bank shots and best streak as a starting point. The longest Daily streak supplies the initial Daily clear count. A win against the Kraken in Classic unlocks Kraken Slayer.
+
+## Install and resume
+
+Load the game online over HTTPS or localhost. Go to **My profile → Settings** and wait for **Ready for offline play**. Select **Install Bubble Popper** when offered, or use the browser's install menu. In Safari on iPhone or iPad, use **Share → Add to Home Screen**. Fullscreen and optional haptic feedback appear on supported devices.
+
+The app caches the game, font and artwork. You can play offline, including the Daily puzzle using your device's UTC date. Shared scores need a connection. Reconnect before saving a score and submit Daily scores before the UTC day changes.
+
+After each settled shot, swap or mode change, the browser saves your run. Reopening the game rebuilds the board from those moves, including suspended runs, without awarding progress again. A shot interrupted in flight returns to the last settled position. Expired Daily games give way to the paused run beneath them. Preferences, records and runs live in browser storage on that device. Clearing site data removes them.
+
 ## Dive map
 
 Tap the level number, choose **Dive map** from the pause menu or open `/?map`. Practice any of the first 25 levels while your Classic run stays paused. **Back to Classic** restores that run in the same tab. Practice starts each level with a fresh score and leaves records and rankings unchanged.
@@ -88,6 +110,8 @@ HOST=0.0.0.0 python3 server.py
 ```
 
 ## Docker
+
+When releasing changes to cached files, increment the version in `sw.js` and the matching asset query versions in `index.html`. Add any new offline assets to the worker's file list. The next worker takes over once all tabs and installed app windows using the previous version close.
 
 Build and run locally:
 
