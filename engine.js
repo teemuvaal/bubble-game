@@ -6,6 +6,13 @@ const BubbleGame = (() => {
   const LINE = (DANGER - 1) * STEP + 2.35;
   const PEARL = 6;
   const MARGIN = 0.26;
+  const DAILY_COLS = 11;
+  const DAILY_Y = 23.5;
+  const DAILY_SHOTS = 30;
+  const AIM_STEPS = 10000;
+  const AIM_UNIT = (Math.PI / 2 - MARGIN) / AIM_STEPS;
+  const aimCode = (angle) => clamp(Math.round((angle + Math.PI / 2) / AIM_UNIT), -AIM_STEPS, AIM_STEPS);
+  const aimAngle = (code) => -Math.PI / 2 + code * AIM_UNIT;
   const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 
   function levelConfig(level) {
@@ -36,11 +43,15 @@ const BubbleGame = (() => {
   const narrowOpening = ["001122334", "04411334", "244330011", "22334411", "11.444.22", ".1..4.2."];
 
   class Board {
-    constructor(cols = 15) {
-      this.cols = cols;
-      this.origin = { x: cols, y: LINE + 3.2 };
+    constructor(cols = 15, day = "") {
+      this.day = day;
+      this.cols = day ? DAILY_COLS : cols;
+      this.origin = { x: this.cols, y: day ? DAILY_Y : LINE + 3.2 };
       this.level = 1;
       this.score = this.shots = this.charge = this.streak = this.bestStreak = 0;
+      this.hits = this.biggest = this.bankShots = this.bankHits = this.perfect = 0;
+      this.history = [];
+      this.swapped = false;
       this.startLevel();
     }
 
@@ -50,8 +61,15 @@ const BubbleGame = (() => {
       this.offset = this.tides = this.misses = this.moves = 0;
       this.over = this.cleared = false;
       this.seed = Math.imul(this.level, 0x9e3779b1) >>> 0;
+      if (this.day) {
+        this.seed = Math.imul(Date.parse(this.day) / 86400000, 0x9e3779b1) >>> 0;
+        this.formation = this.seed % 4;
+      } else {
+        this.formation = this.level % 4;
+      }
+      const introductory = !this.day && this.level === 1;
       this.grid = [];
-      if (this.level === 1) {
+      if (introductory) {
         this.grid = (this.cols === 9 ? narrowOpening : opening).map((line) =>
           Array.from(line, (c) => (c === "." ? null : Number(c)))
         );
@@ -66,8 +84,18 @@ const BubbleGame = (() => {
         }
       }
       while (this.grid.length <= DANGER) this.grid.push(this.makeRow(this.grid.length, [null]));
-      this.current = this.level === 1 ? 4 : this.pick();
-      this.next = this.level === 1 ? 2 : this.pick(this.current);
+      this.current = introductory ? 4 : this.pick();
+      this.next = introductory ? 2 : this.pick(this.current);
+      if (this.day) {
+        // Draw the same balanced sequence regardless of tide RNG or screen size.
+        this.queue = [];
+        while (this.queue.length < DAILY_SHOTS + 2) {
+          const bag = Array.from({ length: this.config.colors }, (_, i) => i);
+          while (bag.length) this.queue.push(bag.splice(Math.floor(this.random() * bag.length), 1)[0]);
+        }
+        this.current = this.queue[0];
+        this.next = this.queue[1];
+      }
       if (savedPearl) this.next = PEARL;
       this.awardPearl();
     }
@@ -76,7 +104,7 @@ const BubbleGame = (() => {
       if (r < 2) return true;
       const x = Math.abs(this.center(r, c).x - this.cols);
       const depth = this.config.rows - r;
-      switch (this.level % 4) {
+      switch (this.formation) {
         case 2: // Split the bottom into two arms.
           return x >= r - 2;
         case 3: // Narrow the support for the lower clusters.
@@ -169,12 +197,25 @@ const BubbleGame = (() => {
 
     swap() {
       [this.current, this.next] = [this.next, this.current];
+      this.swapped = !this.swapped;
+    }
+
+    get shotsLeft() {
+      return DAILY_SHOTS - this.shots;
+    }
+    get accuracy() {
+      return this.shots ? Math.round((100 * this.hits) / this.shots) : 0;
+    }
+    get stars() {
+      return this.cleared ? Math.max(1, 3 - this.tides) : 0;
     }
 
     // Ray/circle intersection yields one polyline used for both aim and flight.
     trace(angle) {
       let { x, y } = this.origin;
-      let dx = Math.cos(clamp(angle, -Math.PI + MARGIN, -MARGIN));
+      const code = aimCode(angle);
+      // Round out platform-specific differences in the last bits of Math.cos.
+      let dx = Math.round(Math.cos(aimAngle(code)) * 1e10) / 1e10;
       const dy = -Math.sqrt(1 - dx * dx);
       const path = [{ x, y, distance: 0 }];
       const cells = this.cells();
@@ -234,7 +275,9 @@ const BubbleGame = (() => {
       }
       // A pearl can also finish a lone bubble or burst by itself at the ceiling.
       const pops = pearl || group.length >= 2 ? [...group, { ...spot, color }] : [];
-      return { path, distance, spot, pops, bank: path.length > 2, pearl };
+      const input = [code, Number(this.swapped)];
+      if (!this.day) input.push(Math.round(this.origin.y * 1000));
+      return { path, distance, spot, pops, bank: path.length > 2, pearl, input };
     }
 
     get tideRows() {
@@ -261,8 +304,11 @@ const BubbleGame = (() => {
       return clamp(this.streak, 1, 5);
     }
 
-    resolve({ spot, pops, bank, pearl }) {
+    resolve({ spot, pops, bank, pearl, input }) {
       const { r, c } = spot;
+      this.history.push(input);
+      this.swapped = false;
+      if (bank) this.bankShots++;
       this.shots++;
       this.moves++;
       const deep = this.config.undertow > 0 && this.moves % this.config.undertow === 0;
@@ -278,6 +324,9 @@ const BubbleGame = (() => {
         const keys = new Set(attached.map((cell) => cell.r * this.cols + cell.c));
         drops = this.cells().filter((cell) => !keys.has(cell.r * this.cols + cell.c));
         for (const cell of drops) this.grid[cell.r][cell.c] = null;
+        this.hits++;
+        if (bank) this.bankHits++;
+        this.biggest = Math.max(this.biggest, pops.length + drops.length);
         this.streak++;
         this.bestStreak = Math.max(this.streak, this.bestStreak);
         points = (pops.length * 30 + drops.length * 60) * this.multiplier * (bank ? 1.5 : 1);
@@ -294,25 +343,44 @@ const BubbleGame = (() => {
 
       if (!this.cells().length) {
         this.cleared = true;
+        if (!this.tides && !this.misses) this.perfect++;
         bonus =
           this.level * 360 +
           (this.config.limit - this.misses) * 45 +
           Math.max(0, 4 - this.tides) * (90 + this.level * 18) +
           Math.max(0, 36 - this.moves) * 9;
+        if (this.day) bonus += this.shotsLeft * 100;
         this.score += bonus;
       } else {
         if (deep && !rows) rows = 1;
         if (rows) this.rise(rows);
         if (this.grid[DANGER].some((value) => value !== null)) this.over = true;
+        if (this.day && !this.shotsLeft) this.over = true;
         const active = new Set(this.cells().map((cell) => cell.color));
         this.current = this.next === PEARL || active.has(this.next) ? this.next : this.pick();
-        this.next = this.pick(this.current);
+        // Once a color disappears, skip to the next surviving color in the bag.
+        this.next = this.day
+          ? (this.queue.slice(this.shots + 1).find((id) => active.has(id) && id !== this.current) ??
+            this.pick(this.current))
+          : this.pick(this.current);
         earned = this.awardPearl();
       }
       return { points, drops, rows, earned, bonus };
     }
   }
 
-  return { Board, LINE, STEP, MARGIN, PEARL, clamp, levelConfig };
+  return {
+    Board,
+    LINE,
+    STEP,
+    MARGIN,
+    PEARL,
+    clamp,
+    levelConfig,
+    DAILY_SHOTS,
+    DAILY_COLS,
+    AIM_STEPS,
+    aimAngle
+  };
 })();
 if (typeof module !== "undefined") module.exports = BubbleGame;

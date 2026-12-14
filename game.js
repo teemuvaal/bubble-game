@@ -34,6 +34,37 @@
   let bonus = 0,
     noticeTime = 0;
   const keys = new Set();
+  const records = BubbleRecords.load(read("bubbleRecords"));
+  const player =
+    read("bubblePlayer") ||
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join(
+      ""
+    );
+  write("bubblePlayer", player);
+  let classic,
+    shareResult,
+    listRequest = 0,
+    lastBadges = [];
+  let dayOffset = 0;
+  const today = () => new Date(Date.now() + dayOffset).toISOString().slice(0, 10);
+  const dateLabel = (day) =>
+    new Date(day).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+  async function syncDay() {
+    if (location.protocol === "file:") return;
+    try {
+      const response = await fetch("/api/daily", { cache: "no-store" });
+      if (!response.ok) return;
+      const { day } = await response.json();
+      const clock = Date.parse(response.headers.get("Date"));
+      dayOffset = Number.isFinite(clock)
+        ? clock - Date.now()
+        : Date.parse(day) - Date.parse(new Date().toISOString().slice(0, 10));
+      $("daily").classList.toggle("done", records.lastDay === today());
+      if (panel === "daily") showChallenge();
+    } catch {
+      /* Local UTC still allows offline practice. */
+    }
+  }
 
   function read(key) {
     try {
@@ -152,10 +183,20 @@
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     const pad = Math.min(14, h * 0.018);
-    const scale = Math.min((w - 2 * pad) / (board.cols * 2 + 0.55), (h - pad) / (LINE + 5.8));
+    const height = board.day ? board.origin.y + 2.8 : LINE + 5.8;
+    const scale = Math.min((w - 2 * pad) / (board.cols * 2 + 0.55), (h - pad) / height);
     const size = clamp(scale, Math.min(18, h / 19), w / 14);
-    const top = pad;
-    board.origin.y = (h - size * 2.26 - top) / scale;
+    let top = pad;
+    if (board.day) {
+      const spare = h - pad - board.origin.y * scale - size * 2.26;
+      top += Math.max(0, spare * 0.47);
+      $("dayBadge").hidden = top < 45;
+      $("dayBadge").style.setProperty("--badge-y", top * 0.48 + "px");
+      $("dayBadge").textContent = "Daily challenge · " + dateLabel(board.day);
+    } else {
+      $("dayBadge").hidden = true;
+      board.origin.y = Math.round(clamp((h - size * 2.26 - top) / scale, 20, 100) * 1000) / 1000;
+    }
     Object.assign(view, { w, h, dpr, scale, size, top, left: w / 2 - board.cols * scale });
     const dock = $("dock");
     dock.style.top =
@@ -194,7 +235,11 @@
     }
   }
   function hud() {
-    $("level").textContent = board.level;
+    $("daily").setAttribute("aria-pressed", Boolean(board.day));
+    $("daily").classList.toggle("done", records.lastDay === today());
+    $("levelLabel").textContent = board.day ? "Shots left" : "Level";
+    $("level").textContent = board.day ? board.shotsLeft : board.level;
+    $("level").style.color = board.day && board.shotsLeft <= 5 ? "#ffac7b" : "";
     $("score").textContent = format(board.score);
     $("score").classList.toggle("long", board.score >= 100000);
     $("combo").textContent = "×" + board.multiplier;
@@ -217,16 +262,18 @@
     $("notice").textContent = text;
     noticeTime = seconds;
   }
-  function start(next = false) {
+  function start(next = false, day = "") {
     if (next) {
       board.level++;
       board.startLevel();
     } else {
-      board = new Board(canvas.clientWidth / canvas.clientHeight < 1 ? 9 : 15);
+      board = new Board(canvas.clientWidth / canvas.clientHeight < 1 ? 9 : 15, day);
+      board.previousBest = records.score;
     }
     aim = -Math.PI / 2;
     flight = null;
     effects = [];
+    lastBadges = [];
     rise = kick = endDelay = 0;
     notice("");
     if (board.config.upsideDown) notice("Topsy-turvy\nShoot down this round", 2.4);
@@ -335,7 +382,7 @@
     ctx.restore();
   }
 
-  function sparks(p, color, n) {
+  function sparks(p, color, n, delay = 0) {
     if (reduced.matches) return;
     for (let i = 0; i < n; i++) {
       const angle = (tau * i) / n + Math.random() * 0.5;
@@ -347,38 +394,68 @@
         vy: Math.sin(angle) * speed,
         color: i % 2 ? "#ffffff" : palette[color][1],
         life: 0.25 + Math.random() * 0.28,
-        age: 0
+        age: -delay
       });
     }
   }
   function impact(shot) {
     const { drops, points, rows, earned, bonus: extra } = board.resolve(shot);
+    lastBadges = BubbleRecords.update(records, board, shot);
+    write("bubbleRecords", JSON.stringify(records));
     guide = flight = null;
+    const huge = shot.pops.length + drops.length >= 10;
+    const dramatic = huge && !reduced.matches;
     for (const p of shot.pops) {
-      sparks(p, p.color, 8);
-      if (!reduced.matches) effects.push({ ...p, kind: "ring", age: 0, life: 0.27 });
+      if (reduced.matches) break;
+      const delay = Math.min(0.25, Math.hypot(p.x - shot.spot.x, p.y - shot.spot.y) * (huge ? 0.027 : 0.016));
+      sparks(p, p.color, 8, delay);
+      effects.push({ ...p, kind: "ring", age: -delay, life: 0.27 });
     }
     if (!reduced.matches) {
       for (const p of drops)
-        effects.push({ ...p, kind: "drop", vx: Math.random() * 6 - 3, vy: -2, age: 0, life: 0.76 });
+        effects.push({
+          ...p,
+          kind: "drop",
+          vx: Math.random() * 6 - 3,
+          vy: -2,
+          age: -0.12,
+          life: dramatic ? 1.12 : 0.76
+        });
+      if (points) {
+        $("score").animate([{ scale: 1 }, { scale: 1.16 }, { scale: 1 }], { duration: 230 });
+        if (board.multiplier > 1)
+          $("combo").animate([{ scale: 1 }, { scale: 1.32, color: "#fff" }, { scale: 1 }], { duration: 350 });
+      }
+      if (dramatic)
+        canvas.animate(
+          [{ translate: "0" }, { translate: "0 2px" }, { translate: "0 -1px" }, { translate: "0" }],
+          { duration: 165 }
+        );
     }
     if (points) {
-      const pitch = 420 + board.multiplier * 60;
-      for (let i = 0; i < Math.min(shot.pops.length, 6); i++)
-        tone(pitch * 1.12 ** i, pitch * 1.65 ** (1 + i / 6), i * 0.032, 0.135);
+      const notes = [262, 294, 330, 392, 440, 523, 587, 659, 784, 880, 1047, 1175];
+      for (let i = 0; i < Math.min(shot.pops.length, 7); i++) {
+        const pitch = notes[board.multiplier - 1 + i];
+        tone(pitch * 0.8, pitch, i * (dramatic ? 0.052 : 0.033), 0.18);
+      }
+      if (huge) [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.24 + i * 0.045, 0.4, 0.035));
       if (drops.length) tone(1020, 220, 0.12, 0.32);
       const note = [
-        shot.bank && "Bank!",
+        shot.pops.length + " popped",
         drops.length && drops.length + " dropped",
-        "+" + format(points)
+        shot.bank && "Bank +50%",
+        board.multiplier > 1 && "×" + board.multiplier
       ].filter(Boolean);
+      effects = effects.filter((p) => p.kind !== "label");
       effects.push({
-        x: clamp(shot.spot.x, 5, board.cols * 2 - 5),
+        x: clamp(shot.spot.x, 7, board.cols * 2 - 7),
         y: Math.max(3, shot.spot.y + 1),
-        text: note.join("  "),
+        text: "+" + format(points),
+        detail: note.join(" · "),
+        huge,
         kind: "label",
         age: 0,
-        life: 0.86
+        life: 1.12
       });
     } else tone(230, 110);
     if (rows) {
@@ -388,9 +465,11 @@
     } else if (earned) {
       notice("Pearl ready!");
       tone(660, 1320, 0.23, 0.26);
+    } else if (lastBadges.length && !board.over && !board.cleared) {
+      notice(lastBadges[0], 0.95);
     }
     if (board.over || board.cleared) {
-      endDelay = reduced.matches ? 0.15 : 0.85;
+      endDelay = reduced.matches ? 0.15 : dramatic ? 1.25 : 0.85;
       bonus = extra;
       const melody = board.over ? [330, 247, 165] : [523, 659, 784, 1047];
       melody.forEach((f, i) => tone(f, f, 0.19 + i * 0.1, 0.33));
@@ -401,14 +480,21 @@
   function drawEffects() {
     ctx.save();
     for (const p of effects) {
-      const t = p.age,
-        remaining = 1 - t / p.life;
+      if (p.age < 0) {
+        if (p.kind === "ring" || p.kind === "drop") {
+          ctx.globalAlpha = 1;
+          bubble(ctx, p.x, p.y, 0.997, p.color);
+        }
+        continue;
+      }
+      const remaining = 1 - p.age / p.life;
+      const t = p.kind === "drop" ? (0.76 * p.age) / p.life : p.age;
       ctx.globalAlpha = Math.min(1, remaining * 2);
       if (p.kind === "label") {
         ctx.save();
         ctx.translate(p.x, p.y - (reduced.matches ? 0 : 1.85 * t));
         if (board.config.upsideDown) ctx.rotate(Math.PI);
-        ctx.font = "1000 1.03px Nunito, sans-serif";
+        ctx.font = "1000 " + (p.huge ? 1.55 : 1.18) + "px Nunito, sans-serif";
         ctx.lineWidth = 0.22;
         ctx.lineJoin = "round";
         ctx.textAlign = "center";
@@ -416,6 +502,10 @@
         ctx.strokeText(p.text, 0, 0, 10);
         ctx.fillStyle = "#fff185";
         ctx.fillText(p.text, 0, 0, 10);
+        ctx.font = "1000 .74px Nunito, sans-serif";
+        ctx.fillStyle = "#f4ffff";
+        ctx.strokeText(p.detail, 0, 1.08, 14);
+        ctx.fillText(p.detail, 0, 1.08, 14);
         ctx.restore();
       } else if (p.kind === "ring") {
         circle(ctx, p.x, p.y, 1.55 - remaining * 0.87, null, palette[p.color][1], 0.13 * remaining);
@@ -589,19 +679,90 @@
     requestAnimationFrame(loop);
   }
 
+  function showChallenge() {
+    const day = today();
+    const best = records.bestDaily?.day === day ? records.bestDaily : null;
+    $("dayDate").textContent = dateLabel(day) + " · One shared board";
+    $("dailyBest").textContent = best ? format(best.score) : "—";
+    const count = BubbleRecords.streak(records, day);
+    $("dailyStreak").textContent = count + (count === 1 ? " day" : " days");
+    $("primary").textContent = board.day === day ? "Resume daily" : best ? "Play again" : "Play daily";
+    setShare(best);
+  }
+
+  function setShare(result) {
+    shareResult = result;
+    $("shareBox").hidden = !result;
+    $("shareStatus").textContent = "";
+    $("shareText").hidden = true;
+  }
+
+  $("share").onclick = async () => {
+    const url = location.protocol === "https:" ? "\n" + location.origin + location.pathname + "?daily" : "";
+    const text = BubbleRecords.shareText(shareResult) + url;
+    try {
+      if (navigator.share) {
+        await navigator.share({ text });
+        return;
+      }
+      await navigator.clipboard.writeText(text);
+      $("shareStatus").textContent = "Result copied!";
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      $("shareText").hidden = false;
+      $("shareText").value = text;
+      $("shareText").select();
+    }
+  };
+
+  function showRecords() {
+    const list = $("recordList");
+    list.replaceChildren();
+    const banks = records.bankShots
+      ? Math.round((records.bankHits * 100) / records.bankShots) +
+        "% (" +
+        records.bankHits +
+        "/" +
+        records.bankShots +
+        ")"
+      : "—";
+    for (const [name, value] of [
+      ["Classic high score", format(records.score)],
+      ["Highest level", records.level || "—"],
+      ["Longest combo", records.streak],
+      ["Biggest clear", records.biggest],
+      ["Bank accuracy", banks],
+      ["No-miss clears", records.perfect],
+      ["Daily streak", BubbleRecords.streak(records, today())],
+      ["Best daily streak", records.longestDaily]
+    ]) {
+      const row = document.createElement("div"),
+        key = document.createElement("dt"),
+        stat = document.createElement("dd");
+      key.textContent = name;
+      stat.textContent = value;
+      row.append(key, stat);
+      list.append(row);
+    }
+  }
+
   function openPanel(kind) {
     if (panel || endDelay > 0) return;
     panel = kind;
+    dialog.dataset.view = kind;
     keys.clear();
     pointer = null;
     const final = kind === "over" || kind === "clear";
-    const scores = kind === "over" || kind === "scores";
+    const daily = Boolean(board.day);
+    const dailyEnd = daily && final;
+    const canSubmit = dailyEnd ? board.cleared : kind === "over" && board.score > 0;
     const names = {
-      over: "Game over",
-      clear: "Level " + board.level + " clear!",
-      pause: "Paused",
+      over: daily ? "Try again!" : "Game over",
+      clear: daily ? "Daily clear!" : "Level " + board.level + " clear!",
+      pause: daily ? "Daily paused" : "Paused",
       help: "How to play",
-      scores: "High scores"
+      scores: "Scoreboard",
+      daily: "Daily challenge"
     };
     $("title").textContent = names[kind];
     $("summary").textContent = "";
@@ -613,27 +774,44 @@
       (board.tideRows === 1 ? "one row" : "two rows") +
       ". Keep the bubbles above the dashed line." +
       (board.config.undertow ? " A deep tide adds a row every " + board.config.undertow + " shots." : "");
-    $("leaderboard").hidden = !scores;
-    $("scoreForm").hidden = kind !== "over" || !board.score || location.protocol === "file:";
+    $("leaderboard").hidden = true;
+    $("tabs").hidden = kind !== "scores";
+    $("records").hidden = true;
+    $("challenge").hidden = kind !== "daily";
+    $("achievement").hidden = !final;
+    $("achievement").textContent = "";
+    $("scoreForm").hidden = !canSubmit || location.protocol === "file:";
     $("saveScore").disabled = false;
     $("scoreStatus").textContent = "";
+    setShare(dailyEnd && board.cleared ? board : null);
     if (kind === "clear") {
-      const stars = Math.max(1, 3 - board.tides);
       $("stars").replaceChildren();
-      $("stars").setAttribute("aria-label", stars + " out of 3 stars");
+      $("stars").setAttribute("aria-label", board.stars + " out of 3 stars");
       for (let i = 0; i < 3; i++) {
         const star = document.createElement("span");
         star.textContent = "★";
-        if (i < stars) star.className = "earned";
+        if (i < board.stars) star.className = "earned";
         $("stars").append(star);
       }
       const tides = board.tides === 1 ? "1 tide" : board.tides + " tides";
       $("summary").textContent =
-        board.moves + " shots · " + tides + "\n+" + format(bonus) + " bonus · Score " + format(board.score);
+        board.moves +
+        " shots · " +
+        (daily ? board.accuracy + "% accuracy" : tides) +
+        "\n+" +
+        format(bonus) +
+        " bonus · Score " +
+        format(board.score);
     } else if (kind === "pause" || kind === "over") {
+      const prefix = daily
+        ? board.over
+          ? board.shotsLeft
+            ? "Below the line"
+            : "Out of shots"
+          : dateLabel(board.day)
+        : "Level " + board.level;
       $("summary").textContent =
-        "Level " +
-        board.level +
+        prefix +
         " · " +
         format(board.score) +
         " points\n" +
@@ -641,43 +819,87 @@
         " shots · Best streak " +
         board.bestStreak;
     }
-    $("primary").textContent = kind === "over" ? "Play again" : kind === "clear" ? "Next level" : "Resume";
+    const awards = [...lastBadges];
+    if (board.cleared && !board.misses && !board.tides) awards.push("Perfect clear!");
+    if (daily && board.cleared) awards.push(records.dailyStreak + "-day streak");
+    if (
+      !daily &&
+      board.previousBest &&
+      board.score > board.previousBest &&
+      !awards.includes("New high score")
+    )
+      awards.push("New high score");
+    $("achievement").textContent = awards.join(" · ");
+    $("primary").textContent = dailyEnd
+      ? "Try again"
+      : kind === "over"
+        ? "Play again"
+        : kind === "clear"
+          ? "Next level"
+          : "Resume";
     $("restart").hidden = kind !== "pause";
-    if (scores) loadHighscores();
+    $("restart").textContent = daily ? "Restart daily" : "Restart run";
+    $("classic").hidden = !(dailyEnd || (daily && (kind === "daily" || kind === "pause")));
+    if (kind === "daily") {
+      showChallenge();
+      syncDay();
+    }
+    if (kind === "scores" || kind === "daily" || dailyEnd || kind === "over") {
+      scoreView(daily || kind === "daily" ? "daily" : "classic");
+    }
     dialog.showModal();
-    dialog.scrollTop = 0;
     $("primary").focus({ preventScroll: true });
+    dialog.scrollTop = 0;
   }
   function closePanel() {
+    listRequest++;
     panel = null;
     dialog.close();
     canvas.focus({ preventScroll: true });
   }
+  function scoreView(mode) {
+    for (const button of $("tabs").children) button.setAttribute("aria-pressed", button.dataset.tab === mode);
+    $("records").hidden = mode !== "records";
+    $("leaderboard").hidden = mode === "records";
+    $("archive").hidden = panel !== "scores" || !["classic", "archive"].includes(mode);
+    $("archive").textContent = mode === "archive" ? "Back to verified scores" : "View earlier scores";
+    $("archive").onclick = () => scoreView(mode === "archive" ? "classic" : "archive");
+    listRequest++;
+    if (mode === "records") showRecords();
+    else loadHighscores(mode);
+  }
+  for (const button of $("tabs").children) button.onclick = () => scoreView(button.dataset.tab);
 
-  async function loadHighscores() {
+  async function loadHighscores(mode) {
     const list = $("highscores"),
-      run = board;
+      request = ++listRequest;
+    $("listTitle").textContent = {
+      daily: "Today’s best",
+      classic: "Classic · Verified",
+      archive: "Earlier scores · Unverified"
+    }[mode];
     list.textContent = "Loading scores…";
     try {
       if (location.protocol === "file:") throw new Error();
-      const response = await fetch("/api/highscores?limit=5");
+      const response = await fetch("/api/highscores?mode=" + mode + "&limit=5");
       if (!response.ok) throw new Error();
-      const { scores } = await response.json();
-      if (run !== board) return;
+      const { scores, day } = await response.json();
+      if (request !== listRequest) return;
+      if (day) $("listTitle").textContent = "Daily leaders · " + dateLabel(day);
       list.textContent = scores.length ? "" : "No scores yet";
-      scores.forEach(({ name, score, level }, i) => {
+      scores.forEach(({ name, score, level, shots, rank }, i) => {
         const row = document.createElement("li");
-        const rank = document.createElement("em"),
+        const place = document.createElement("em"),
           player = document.createElement("strong"),
           detail = document.createElement("small");
-        rank.textContent = i + 1;
+        place.textContent = rank ?? i + 1;
         player.textContent = name;
-        detail.textContent = "L" + level;
-        row.append(rank, player, detail, format(score));
+        detail.textContent = day ? shots + " shots" : "L" + level;
+        row.append(place, player, detail, format(score));
         list.append(row);
       });
     } catch {
-      if (board === run) list.textContent = "Shared scores are offline.";
+      if (request === listRequest) list.textContent = "Shared scores are offline.";
     }
   }
   $("scoreForm").addEventListener("submit", async (event) => {
@@ -685,36 +907,57 @@
     const run = board;
     const save = $("saveScore"),
       status = $("scoreStatus");
-    if (save.disabled || !run.over || !run.score) return;
+    if (save.disabled || $("scoreForm").hidden) return;
     save.disabled = true;
     const name = $("playerName").value.trim() || "Anonymous";
-    status.textContent = "Saving…";
+    status.textContent = "Checking replay…";
     try {
       const result = await fetch("/api/highscores", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name,
+          player,
+          day: run.day,
           score: run.score,
-          level: run.level,
-          clears: run.level - 1,
-          shots: run.shots
+          cols: run.cols,
+          moves: run.history
         })
       });
-      if (!result.ok) throw new Error();
       const saved = await result.json();
       if (board !== run) return;
+      if (!result.ok) {
+        status.textContent = saved.error || "Couldn’t save. Try again.";
+        save.disabled = false;
+        return;
+      }
       write("bugglePlayerName", saved.name);
       $("playerName").value = saved.name;
       $("scoreForm").hidden = true;
-      status.textContent = "Score saved!";
-      loadHighscores();
+      status.textContent =
+        (saved.improved ? "Score verified! " : "Your best stands. ") +
+        "#" +
+        saved.rank +
+        " · " +
+        format(saved.best) +
+        " points";
+      loadHighscores(run.day ? "daily" : "classic");
     } catch {
       if (board !== run) return;
       status.textContent = "Couldn’t save. Try again.";
       save.disabled = false;
     }
   });
+  $("daily").onclick = () => openPanel("daily");
+  $("classic").onclick = () => {
+    ({ board, aim, flight, effects, rise, kick } = classic);
+    classic = null;
+    lastBadges = [];
+    notice("");
+    resize();
+    hud();
+    closePanel();
+  };
   $("pause").onclick = () => openPanel("pause");
   $("scores").onclick = () => openPanel("scores");
   $("help").onclick = $("pearl").onclick = () => openPanel("help");
@@ -737,11 +980,17 @@
   };
   $("close").onclick = closePanel;
   $("primary").onclick = () => {
-    if (panel === "clear" || panel === "over") start(panel === "clear");
+    if (panel === "daily" && board.day !== today()) {
+      if (!board.day) classic = { board, aim, flight, effects, rise, kick };
+      start(false, today());
+    } else if (panel === "clear" || panel === "over") {
+      if (board.day) start(false, today());
+      else start(panel === "clear");
+    }
     closePanel();
   };
   $("restart").onclick = () => {
-    start();
+    start(false, board.day ? today() : "");
     closePanel();
   };
   dialog.addEventListener("cancel", (event) => {
@@ -762,6 +1011,8 @@
     pointer = null;
   });
   start();
+  if (new URLSearchParams(location.search).has("daily")) openPanel("daily");
+  else syncDay();
   new ResizeObserver(resize).observe(canvas);
   requestAnimationFrame(loop);
 })();

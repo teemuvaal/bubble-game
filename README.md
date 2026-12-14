@@ -18,13 +18,27 @@ Match at least three bubbles to pop them for 30 points each. Bubbles cut loose f
 
 Misses fill the tide meter. When it fills, a new row pushes the board toward the dashed line. Later levels introduce double rows and tides that arrive after a fixed number of shots. Finish before the first tide for three stars. Clearing a level also pays a bonus for efficiency.
 
-Runs start with nine columns on narrow screens and fifteen on wide screens. Rotating or resizing preserves the current puzzle. Restart from the pause menu to play the same opening on the same board size. Board generation and the shot queue are deterministic for the same sequence of moves.
+Classic runs start with nine columns on narrow screens and fifteen on wide screens. Rotating or resizing preserves the current puzzle. Restart from the pause menu to play the same opening on the same board size. Board generation and the shot queue are deterministic for the same sequence of moves.
+
+## Daily challenge
+
+Select the gold calendar or open `/?daily`. Your Classic run pauses while you play. The daily puzzle resets at midnight UTC. Everyone gets the same 11-column board, launch position and seeded sequence of colors. Swaps, earned pearls and eliminated colors can change the bubbles you see.
+
+Clear the board in 30 shots or fewer. Each unused shot adds 100 points to the normal clear bonus. Retry as often as you like. A clear counts once per day toward your streak. Share your result via the device share sheet or copy it to the clipboard. The trophy opens the Classic and Daily rankings and **My records**. Records and streaks are local to the browser.
+
+## Score verification
+
+Select **Save score** after a Classic game over or a Daily clear. Python sends the recorded angles and swaps to a bounded Node.js process running the same engine as the browser. Classic also records the launcher height for each shot so rotations replay correctly. The server requires a complete replay and a matching score. It rejects expired daily entries. A classic replay can contain up to 5,000 shots.
+
+SQLite keeps the best verified result per browser for Classic and for each UTC day. Earlier scores remain available under **Classic → View earlier scores**. The first server start creates the new table automatically in the same database. Player IDs are randomly generated in local storage. Replay verification checks legal moves and scoring. It cannot prove who played or prevent automated play or multiple browser identities.
 
 ## Tests
 
-With Node.js 18 or newer, run `node --test tests/engine.test.js`. The tests use the built-in test runner and need no package installation.
+Run `node --test tests/*.test.js` and `python3 -m unittest discover -s tests`. The tests use built-in libraries and a temporary database.
 
 ## Run
+
+Use Python 3.10+ and Node.js 18+ on the server. Docker includes both runtimes. Local gameplay also works offline by opening `index.html`, with shared rankings disabled.
 
 ```sh
 python3 server.py

@@ -7,7 +7,9 @@ ENV PORT=8000
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
-COPY index.html styles.css engine.js game.js server.py README.md ./
+RUN apt-get update && apt-get install -y --no-install-recommends nodejs && rm -rf /var/lib/apt/lists/*
+
+COPY index.html styles.css engine.js game.js records.js verify.js server.py README.md ./
 COPY assets ./assets
 
 RUN mkdir -p /app/data \

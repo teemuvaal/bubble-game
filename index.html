@@ -6,14 +6,14 @@
     <meta name="theme-color" content="#034680" />
     <title>Bubble Popper</title>
     <link rel="icon" href="assets/shell.webp" />
-    <link rel="stylesheet" href="styles.css?v=10" />
+    <link rel="stylesheet" href="styles.css?v=11" />
   </head>
   <body>
     <main>
       <header>
         <h1><img src="assets/logo.webp" alt="Bubble Popper" /></h1>
         <section class="hud" aria-label="Game status">
-          <div class="stat"><span>Level</span><strong id="level">1</strong></div>
+          <div class="stat"><span id="levelLabel">Level</span><strong id="level">1</strong></div>
           <div class="stat"><span>Score</span><strong id="score">0</strong></div>
           <div class="stat"><span>Combo</span><strong id="combo">×1</strong></div>
           <div class="stat" id="pressure">
@@ -22,6 +22,25 @@
           </div>
         </section>
         <nav aria-label="Game controls">
+          <button id="daily" title="Daily challenge" aria-label="Daily challenge">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <rect x="2.5" y="4.5" width="19" height="17" rx="3" />
+              <path d="M7 2v5m10-5v5M3 9h18" />
+              <path
+                fill="currentColor"
+                stroke="none"
+                d="m12 10.4 1.5 3 3.4.5-2.5 2.4.6 3.4-3-1.6-3 1.6.6-3.4-2.5-2.4 3.4-.5Z"
+              />
+            </svg>
+            <span>Daily</span>
+          </button>
           <button id="scores" title="High scores" aria-label="High scores">
             <svg
               viewBox="0 0 24 24"
@@ -55,6 +74,7 @@
       </header>
 
       <section id="arena" aria-label="Bubble shooter">
+        <div id="dayBadge" hidden></div>
         <canvas
           id="game"
           tabindex="0"
@@ -86,6 +106,30 @@
       <h2 id="title"></h2>
       <div id="stars" hidden></div>
       <p id="summary"></p>
+      <p id="achievement" hidden></p>
+      <section id="challenge" hidden>
+        <div class="calendar-date" id="dayDate"></div>
+        <p>Clear the board in <b>30 shots</b>. Each unused shot earns <b>100 extra points</b>.</p>
+        <div class="dailyStats">
+          <div>Your best today<strong id="dailyBest"></strong></div>
+          <div>Daily streak<strong id="dailyStreak"></strong></div>
+        </div>
+        <p class="caption">Unlimited tries · New puzzle at midnight UTC</p>
+      </section>
+      <div id="shareBox" hidden>
+        <button id="share">Share result</button>
+        <p id="shareStatus" role="status"></p>
+        <textarea id="shareText" readonly hidden aria-label="Copy result"></textarea>
+      </div>
+      <div id="tabs" hidden aria-label="Score views">
+        <button data-tab="classic">Classic</button>
+        <button data-tab="daily">Daily</button>
+        <button data-tab="records">My records</button>
+      </div>
+      <section id="records" hidden>
+        <dl id="recordList"></dl>
+        <p class="caption">Saved in this browser</p>
+      </section>
       <section id="rules" hidden>
         <p>
           <b>Match 3 or more</b> of one color. Drag to aim and release to shoot. The ring marks the landing
@@ -107,27 +151,31 @@
         <p class="keys">← → aim · Shift for precision · Space shoots<br />S swaps · P pauses</p>
         <label><input id="symbols" type="checkbox" /> Show shapes on bubbles</label>
       </section>
-      <section id="leaderboard" hidden>
-        <form id="scoreForm" hidden>
-          <input
-            id="playerName"
-            aria-label="Player name"
-            name="playerName"
-            maxlength="16"
-            autocomplete="nickname"
-            placeholder="Your name"
-          />
-          <button id="saveScore">Save score</button>
-        </form>
-        <p id="scoreStatus" role="status"></p>
-        <ol id="highscores"></ol>
-      </section>
+      <form id="scoreForm" hidden>
+        <input
+          id="playerName"
+          aria-label="Player name"
+          name="playerName"
+          maxlength="16"
+          autocomplete="nickname"
+          placeholder="Your name"
+        />
+        <button id="saveScore">Save score</button>
+      </form>
+      <p id="scoreStatus" role="status"></p>
       <div class="choices">
         <button id="primary"></button>
         <button id="restart">Restart run</button>
+        <button id="classic" hidden>Back to classic</button>
       </div>
+      <section id="leaderboard" hidden>
+        <h3 id="listTitle"></h3>
+        <ol id="highscores"></ol>
+        <button id="archive" hidden>View earlier scores</button>
+      </section>
     </dialog>
-    <script src="engine.js?v=10"></script>
-    <script src="game.js?v=10"></script>
+    <script src="engine.js?v=11"></script>
+    <script src="records.js?v=11"></script>
+    <script src="game.js?v=11"></script>
   </body>
 </html>

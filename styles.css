@@ -507,3 +507,366 @@ label {
     transition: none;
   }
 }
+
+/* The calendar is also the route back to a suspended classic run. */
+#daily {
+  width: auto;
+  display: flex;
+  gap: 0.3em;
+  padding: 0 0.72em;
+  font-size: calc(var(--btn) * 0.35);
+  border-radius: 2em;
+  background: linear-gradient(#fff7ac, #ffd841 56%, #f8a627);
+  border-color: #fffaaf;
+  color: #693300;
+  text-shadow: 0 1px #fff5a9;
+}
+#daily svg {
+  width: 1.26em;
+  filter: none;
+}
+#daily.done svg {
+  color: #007451;
+}
+#daily[aria-pressed="true"] {
+  box-shadow:
+    inset 0 0 0 2px #f49b23,
+    0 0 14px #ffe46e;
+}
+#dayBadge {
+  position: absolute;
+  left: 50%;
+  top: var(--badge-y, 0);
+  transform: translate(-50%, -50%);
+  color: #fff3a1;
+  font-weight: 1000;
+  font-size: clamp(13px, 3.8vw, 21px);
+  text-shadow: 0 2px 3px #002760;
+  pointer-events: none;
+  white-space: nowrap;
+}
+#daily + button {
+  margin-left: 0.1vw;
+}
+@media (min-width: 821px) and (min-aspect-ratio: 1/1) {
+  header {
+    --btn: clamp(36px, 3.15vw, 56px);
+    gap: 1vw;
+    padding-inline: 2vw;
+  }
+  nav {
+    gap: 0.55vw;
+  }
+  .hud {
+    width: min(45vw, 75vh, 820px);
+  }
+}
+@media (max-width: 1150px) and (orientation: landscape) {
+  #daily {
+    width: var(--btn);
+    justify-content: center;
+    padding: 0;
+  }
+  #daily span {
+    display: none;
+  }
+  #daily svg {
+    width: 62%;
+  }
+}
+@media (max-width: 820px) and (min-height: 540px), (orientation: portrait) {
+  header {
+    --btn: clamp(34px, 9.25vw, 52px);
+    padding-inline: 3vw;
+  }
+  h1 {
+    height: min(14.5vw, 10vh);
+  }
+  nav {
+    gap: 1vw;
+  }
+  #daily {
+    width: auto;
+    flex-direction: column;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+    min-width: 1.32em;
+    width: calc(1.38 * var(--btn));
+    font-size: calc(var(--btn) * 0.27);
+    line-height: 1;
+  }
+  #daily span {
+    display: block;
+  }
+  #daily svg {
+    width: 1.56em;
+  }
+}
+@media (max-width: 355px) {
+  header {
+    --btn: 32px;
+  }
+  dialog {
+    padding: 18px 14px;
+  }
+}
+@media (max-height: 539px) and (orientation: landscape) {
+  header {
+    --btn: clamp(31px, 8vh, 42px);
+  }
+  nav {
+    gap: 0.6vw;
+  }
+  .hud {
+    width: 41vw;
+  }
+  h1 img {
+    width: min(14vw, 24vh);
+  }
+}
+#tabs,
+.dailyStats {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 22px;
+  background: #001d508f;
+}
+#tabs button {
+  flex: 1 0 auto;
+  font-size: 14px;
+  box-shadow: none;
+  padding: 8px;
+  border: 0;
+  background: none;
+  color: #b0ecff;
+}
+#tabs button[aria-pressed="true"] {
+  background: #74edff;
+  color: #073269;
+}
+.dailyStats {
+  padding: 12px 0;
+  border-radius: 16px;
+}
+.dailyStats div {
+  flex: 1;
+  color: #a0edff;
+  font-size: 14px;
+}
+.dailyStats div + div {
+  border-left: 1px solid #78dfff77;
+}
+.dailyStats strong {
+  display: block;
+  font-size: 23px;
+  color: white;
+  font-weight: 1000;
+}
+#dailyBest {
+  color: #ffe571;
+}
+#challenge b,
+#achievement {
+  color: #ffe778;
+}
+#achievement {
+  margin: 0.3em 0;
+  font-size: 15px;
+}
+.calendar-date,
+.caption,
+#shareStatus {
+  color: #aaedff;
+  font-size: 14px;
+}
+.calendar-date {
+  font-size: 16px;
+}
+#shareStatus:empty {
+  display: none;
+}
+#shareText {
+  background: #032560;
+  color: white;
+  width: 100%;
+  height: 110px;
+  font: inherit;
+  user-select: text;
+}
+#share,
+#archive {
+  box-shadow: none;
+  border: none;
+  font-size: 14px;
+  padding: 0.48em 1em;
+  color: #a6f2ff;
+}
+#share {
+  border: 1px solid #6be4ff88;
+  margin: 4px 0 12px;
+}
+#listTitle {
+  margin: 16px 0 4px;
+  font-size: 14px;
+  color: #a6efff;
+  letter-spacing: 0.04em;
+}
+#recordList {
+  margin: 12px 0;
+}
+#recordList div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  padding: 8px 0;
+  border-bottom: 1px solid #65d1ff44;
+  font-size: 15px;
+}
+#recordList dd {
+  margin: 0;
+  color: #ffdf57;
+  font-weight: 1000;
+}
+#highscores {
+  margin: 6px 0;
+  font-size: 15px;
+}
+#highscores li {
+  gap: 0.5em;
+}
+#highscores small {
+  white-space: nowrap;
+}
+dialog {
+  overflow: auto;
+}
+dialog:has(#challenge:not([hidden])) h2 {
+  font-size: clamp(21px, 5.8vw, 29px);
+}
+#scoreForm {
+  margin-top: 8px;
+}
+@media (max-width: 400px) {
+  #tabs button {
+    font-size: 13px;
+    padding: 7px 4px;
+  }
+  #close {
+    --btn: 30px;
+    top: 10px;
+    right: 10px;
+  }
+  #highscores li {
+    font-size: 14px;
+  }
+  #saveScore {
+    padding-inline: 12px;
+  }
+}
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog > * {
+  flex-shrink: 0;
+}
+dialog[data-view="scores"] .choices {
+  order: 1;
+}
+#achievement:empty {
+  display: none;
+}
+@media (max-height: 700px) {
+  dialog {
+    padding: 16px;
+  }
+  dialog p {
+    margin: 0.5em 0;
+  }
+  .choices {
+    margin-top: 12px;
+    gap: 8px;
+  }
+  .choices button,
+  #scoreForm > * {
+    padding-block: 9px;
+  }
+  #stars {
+    font-size: 35px;
+    margin: 0.2em 0;
+  }
+  #summary {
+    font-size: 16px;
+  }
+  .dailyStats {
+    padding: 7px 0;
+  }
+  #share {
+    margin-bottom: 4px;
+  }
+  #highscores li,
+  #recordList div {
+    padding: 6px 0;
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  dialog {
+    padding: 12px 16px;
+  }
+  h2 {
+    font-size: 22px;
+  }
+  dialog[data-view="daily"] h2 {
+    font-size: 22px;
+  }
+  #close {
+    --btn: 30px;
+    top: 8px;
+    right: 9px;
+  }
+  #challenge {
+    font-size: 14px;
+  }
+  .dailyStats div,
+  .caption {
+    font-size: 13px;
+  }
+  .dailyStats strong {
+    font-size: 17px;
+  }
+  #challenge .caption {
+    margin: 5px 0 0;
+  }
+  .dailyStats {
+    padding: 4px 0;
+  }
+  .choices {
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+  }
+  .choices button {
+    font-size: 14px;
+    padding: 8px 4px;
+  }
+  #stars {
+    font-size: 26px;
+    margin: 0;
+  }
+  #share {
+    margin-bottom: 0;
+  }
+}
+#levelLabel {
+  white-space: nowrap;
+  padding-inline: 5px;
+}
+@media (max-width: 430px), (max-height: 480px) {
+  #levelLabel {
+    letter-spacing: 0.025em;
+    font-size: 9px;
+  }
+}
